@@ -15,6 +15,9 @@ Stated assumptions (each is a modelling choice, not a law):
   share of K↓ (longwave changes slowly around the overpass, diffuse fraction held constant).
 - Params.d_t_air and Params.d_t_air_urban (× the impervious share) shift the air temperature only; vapour pressure and
   L↓ are kept as given.
+- The urban air excess Params.d_t_air_urban warms the canopy-layer air only. Roof tiles take the air above it
+  (forcing + Params.d_t_air): out of fold on Tashkent this raised R² from 0.534 to 0.547, and roof-dominated cells had
+  come out 5.7 K too hot. Canyon walls (L↓ of the canyon floor) and the VPD of the Jarvis factor stay at canopy air.
 - Water tiles take Params.kb_inv like the sealed surfaces (smooth surface under the cell's bluff-body roughness);
   only trees and grass take kB⁻¹ = ln 10. Bare soil takes Params.kb_inv_bare when it is set (not NaN).
 - The grass tile of a rural cell is the ring's crop land and takes Params.rs_min_crop.
@@ -354,7 +357,10 @@ def prepare(inputs: SebInputs, forcing: Forcing, params: Params) -> Setup:
     n, n_tiles = inputs.fraction.shape
     ones = np.ones((n, n_tiles))
     sealed = np.sum(inputs.fraction * tile_mask(IMPERVIOUS), axis=1, keepdims=True)
-    t_air = _cell(forcing.t_air, n) + params.d_t_air + params.d_t_air_urban * sealed
+    above = _cell(forcing.t_air, n) + params.d_t_air
+    t_air = above + params.d_t_air_urban * sealed  # canopy-layer air: streets, yards, trees, water
+    # Roofs sit at the top of the canopy layer and exchange heat with the air above it.
+    t_tile = np.where(tile_mask(("roof",)), above, t_air)
     e_air = _cell(forcing.e_air, n)
     pressure = _cell(forcing.pressure, n)
     albedo = np.asarray(inputs.albedo, dtype=float)
@@ -371,12 +377,12 @@ def prepare(inputs: SebInputs, forcing: Forcing, params: Params) -> Setup:
     a1 = inputs.ohm[..., 0] * np.where(tile_mask(IMPERVIOUS), params.ohm_a1_scale, 1.0)
     d_rn_dt = (1.0 - albedo) * share * forcing.dk_dt  # W m⁻² h⁻¹
     return Setup(
-        t_air=t_air * ones,
+        t_air=t_tile,
         e_air=e_air * ones,
         emissivity=emissivity,
         shortwave_absorbed=(1.0 - albedo) * share * _cell(forcing.k_down, n),
         longwave_in=emissivity * longwave_down_tile(inputs, forcing, t_air),
-        rho_cp=air_density(pressure, t_air, e_air) * CP_AIR * ones,
+        rho_cp=air_density(pressure, t_tile, e_air) * CP_AIR,
         psy=psychrometric_constant(pressure) * ones,
         wind=_cell(forcing.wind, n) * ones,
         z=z * ones,

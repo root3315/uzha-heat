@@ -55,6 +55,8 @@ EFFICIENCY_TOLERANCE_K = 1e-6
 # fold: below it the fitted parameters stop meaning anything (in Samarkand and Bukhara they sit at the opposite bounds,
 # vegetation made to heat), and its budget and scenarios would mislead.
 PUBLISH_MIN_R2 = 0.4
+# Bump when the solver's physics changes: it is part of the cache key, so fits of the old physics are not reused.
+PHYSICS_VERSION = 2  # 2: roofs take the air above the canopy layer (#161)
 
 # What each scenario changes, for the whole city at once. Shares below 100 % where treating everything is not a plan.
 SCENARIO_SETTINGS = {
@@ -68,8 +70,8 @@ SCENARIO_SETTINGS = {
 
 
 def input_key(inputs, forcing, observed) -> str:
-    """Short hash of everything the slow steps depend on, so a cache entry never outlives its inputs."""
-    digest = hashlib.sha1()
+    """Short hash of everything the slow steps depend on, so a cache entry never outlives its inputs or the physics."""
+    digest = hashlib.sha1(f"physics v{PHYSICS_VERSION}".encode())
     for name in inputs.__dataclass_fields__:
         digest.update(np.ascontiguousarray(getattr(inputs, name), dtype=float).tobytes())
     for name in forcing.__dataclass_fields__:

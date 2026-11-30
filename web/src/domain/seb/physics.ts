@@ -274,11 +274,12 @@ export function anthropogenicHeat(inputs: CellInputs): number[] {
 export function prepareCell(inputs: CellInputs, forcing: CellForcing, params: Params): TileSetup[] {
   let sealed = 0.0;
   for (let k = 0; k < TILES.length; k++) if (inTiles(IMPERVIOUS, k)) sealed += inputs.fraction[k] ?? 0;
-  const tAir = forcing.tAir + params.dTAir + params.dTAirUrban * sealed;
+  const above = forcing.tAir + params.dTAir;
+  // Canopy-layer air (streets, yards, trees, water); roofs exchange heat with the air above it.
+  const tAir = above + params.dTAirUrban * sealed;
   const z0m = Math.max(inputs.z0m, 1e-4);
   // The reference height must clear the roughness: at least 5·z0m above the displacement height.
   const z = Math.max(forcing.zRef - inputs.zd, 5.0 * z0m);
-  const rhoCp = airDensity(forcing.pressure, tAir, forcing.eAir) * CP_AIR;
   const psy = psychrometricConstant(forcing.pressure);
   const rs = surfaceResistances(inputs, forcing, params, tAir);
   const qf = anthropogenicHeat(inputs);
@@ -289,13 +290,14 @@ export function prepareCell(inputs: CellInputs, forcing: CellForcing, params: Pa
     const share = shortwaveShare(inputs.shade[k] ?? 0, forcing.diffuseFraction);
     const kbInv = inTiles(VEGETATED, k) ? KB_INV_VEGETATION : params.kbInv;
     const dRnDt = (1.0 - albedo) * share * forcing.dkDt; // W m⁻² h⁻¹
+    const tileAir = k === TILE.roof ? above : tAir;
     return {
-      tAir,
+      tAir: tileAir,
       eAir: forcing.eAir,
       emissivity,
       shortwaveAbsorbed: (1.0 - albedo) * share * forcing.kDown,
       longwaveIn: emissivity * longwaveDownTile(k, inputs.skyView, forcing.lDown, tAir),
-      rhoCp,
+      rhoCp: airDensity(forcing.pressure, tileAir, forcing.eAir) * CP_AIR,
       psy,
       wind: forcing.wind,
       z,
