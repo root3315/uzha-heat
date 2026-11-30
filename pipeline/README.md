@@ -287,15 +287,17 @@ Tashkent (20 446 cells, 15 780 inside):
 | | R² | MAE | inside R² |
 |---|---|---|---|
 | XGBoost (main model) | 0.79 | 1.27 °C | |
-| physics alone | 0.53 | 1.88 °C | 0.52 |
-| physics + correction | 0.70 | 1.49 °C | 0.70 |
+| physics alone | 0.55 | 1.88 °C | 0.54 |
+| physics + correction | 0.72 | 1.44 °C | 0.73 |
 
-Budget, inside minus ring, °C: observed +1.32 = sealing +2.03, geometry −0.84, transpiration −0.27, shade −0.24,
-anthropogenic +0.16, albedo +0.03, water −0.01, storage 0.00, Other +0.47 (model gap +0.55, reference state −0.08).
-The minimum stomatal resistances still sit at their lower bounds and kB⁻¹ at 2, so read the scenario ranges as
+Budget, inside minus ring, °C: observed +1.32 = sealing +1.97, geometry −0.84, transpiration −0.27, shade −0.24,
+anthropogenic +0.20, albedo +0.03, water −0.01, storage 0.00, Other +0.48 (model gap +0.57, reference state −0.08).
+Storage is 0 by construction: each tile has the same OHM coefficients in the city and in the ring, so resetting them
+changes nothing; the material difference sits in sealing.
+The minimum stomatal resistances still sit at their lower bounds, so read the scenario ranges as
 parameter spread only, not the whole uncertainty.
 
-What moved physics alone from 0.42 to 0.53 (out of fold, the same 5 folds of 2 km blocks):
+What moved physics alone from 0.42 to 0.55 (out of fold, the same 5 folds of 2 km blocks):
 
 | Change | R² all / inside | MAE, K |
 |---|---|---|
@@ -303,6 +305,22 @@ What moved physics alone from 0.42 to 0.53 (out of fold, the same 5 folds of 2 k
 | canopy resistance divided by LAI (IFS Table 8.1) | 0.466 / 0.469 | 2.06 |
 | + air warming over sealed ground (`d_t_air_urban`, fitted 4.8 K per unit impervious share) | 0.508 / 0.504 | 1.96 |
 | + building form from the site's footprints instead of GHSL | 0.534 / 0.522 | 1.88 |
+| + roofs take the air above the canopy layer, without the urban excess (#161) | 0.547 / 0.538 | 1.88 |
+
+Before #161 roof-dominated cells came out 5.7 K too hot out of fold (52.5 °C against 46.8 °C), and within each tile
+class the model varied about half as much as Landsat. Tried on the same folds and **not kept**, each against the
+model of its time:
+
+| Variant | R² all / inside | Against |
+|---|---|---|
+| median over the 20 overpasses solved one by one (ERA5 at each) instead of one solve at the mean weather | 0.533 / 0.527 (fixed parameters) | 0.538 / 0.526 |
+| tree shadows on the canyon floor: crown 6 m wide, 10 m tall, the part of its shadow outside its own footprint (79 % at θz 30°) | 0.528 / 0.522 | 0.534 / 0.522 |
+| Lee–Pielke β for bare soil | 0.535 / 0.520 | 0.534 / 0.522 |
+| Sentinel-2 albedo inverted over bare soil and the sealed tiles together | 0.530 / 0.520 | 0.547 / 0.537 |
+| leaf area per vegetated area from NDVI (Beer's law, k = 0.5, 1–6) instead of fixed 5 / 2 / 3 | 0.538 / 0.537 | 0.547 / 0.538 |
+
+The overpasses differ (air 25–36 °C, wind 0.4–2.3 m/s), but every cell moves with the weather by about the same 3 K,
+so the spatial pattern does not depend on which weather is used.
 
 The rs_min bounds are the IFS leaf-level values, but the model used them as canopy values: with LAI 5 a tree's canopy
 resistance is a fifth of its leaf one, and that is where the fit had been pushing (it reached the floor in every
