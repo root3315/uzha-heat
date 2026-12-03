@@ -38,7 +38,7 @@ export const PHYSICS_FACTOR_TEXTS = texts(
     fitValue: (r2: string, mae: string, bias: string) => `R² ${r2}, mean error ${mae}, bias ${bias}, on held-out blocks`,
     remainder: 'Left unexplained (Other)',
     noPhysics: (city: string) =>
-      `The physics model is not published for ${city}: on held-out blocks it explains less than our bar of R²${NBSP}0.4, so the split above comes from the statistical model only.`,
+      `The physics model is published for Tashkent only: for ${city} it has not been fitted, or did not reach R²${NBSP}0.4 on held-out blocks. The causes above come from the statistical model.`,
     estimate: 'Model-attributed contributions, not measurements.',
   },
   {
@@ -74,7 +74,7 @@ export const PHYSICS_FACTOR_TEXTS = texts(
     fitValue: (r2, mae, bias) => `R² ${r2}, средняя ошибка ${mae}, смещение ${bias}, на отложенных блоках`,
     remainder: 'Осталось необъяснённым («Прочее»)',
     noPhysics: (city) =>
-      `Физическая модель для ${genitive(city)} не опубликована: на отложенных блоках она объясняет меньше нашего порога R²${NBSP}0,4, поэтому разбор выше — только по статистической модели.`,
+      `Физическая модель опубликована только для Ташкента: для ${genitive(city)} она не подгонялась или не дала R²${NBSP}0,4 на отложенных блоках. Причины выше — по статистической модели.`,
     estimate: 'Вклады, приписанные моделью, а не измерения.',
   },
 );
