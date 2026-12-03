@@ -35,11 +35,11 @@ export interface CityFacts {
 }
 
 export function cityFacts(detail: CityDetail, inside: readonly boolean[], island: HeatIsland | null): CityFacts {
-  const members = hottestTenth(detail);
+  const members = hottestTenth(detail, inside);
   const shares = dominantShares(detail, members);
   return {
     top: shares[0] ?? null,
-    second: secondCause(detail, members, shares),
+    second: secondCause(detail, members, shares, inside),
     pattern: hotTenthPattern(detail, members, inside),
     island,
   };
@@ -55,10 +55,7 @@ export function islandAnswer(name: string, island: HeatIsland | null, locale: Lo
   return t.cooler(name, cool(formatDeg(-island.intensity)));
 }
 
-/** From this share of the hottest tenth outside the city line, the answer says so. */
-const MANY_OUTSIDE = 0.2;
-
-function patternSentence({ kind, outsideShare, built, bare }: HotTenthPattern, locale: Locale): string {
+function patternSentence({ kind, built, bare }: HotTenthPattern, locale: Locale): string {
   const t = ANSWER_TEXTS[locale].pattern;
   const { formatNumber, formatPercent, formatPoints } = formats(locale);
   const share = (s: Share) => formatPercent(s.hot / 100);
@@ -66,7 +63,7 @@ function patternSentence({ kind, outsideShare, built, bare }: HotTenthPattern, l
   const gapPoints = (s: Share) => t.gap(formatNumber(Math.abs(s.hot - s.city), 0));
   if (kind === 'open' && built) {
     const ground = bare && bare.hot > bare.city ? { share: share(bare), gap: gap(bare) } : null;
-    return t.open(share(built), gap(built), ground, outsideShare >= MANY_OUTSIDE ? formatPercent(outsideShare) : null);
+    return t.open(share(built), gap(built), ground);
   }
   if (kind === 'dense-bare' && built && bare) return t.denseBare(share(built), gap(built), share(bare), gap(bare));
   if (kind === 'dense' && built) return t.dense(share(built), gapPoints(built));

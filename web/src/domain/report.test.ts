@@ -72,7 +72,8 @@ describe('hotTenthCauses', () => {
   it('lists every factor over the hottest tenth, largest first, with how often it leads', () => {
     const lst = [50, 50, 40, 40, 40, 40, 40, 40, 40, 40];
     const d = city(lst, { ndvi: [3, 0, 0, 0, 0, 0, 0, 0, 0, 0], built: [1, 2, 0, 0, 0, 0, 0, 0, 0, 0] });
-    const lines = hotTenthCauses(d, hotspotProfile(d));
+    const everywhere = lst.map(() => true);
+    const lines = hotTenthCauses(d, everywhere, hotspotProfile(d, everywhere));
     expect(lines).toEqual([
       { key: 'ndvi', value: 1.5, leads: 0.5 },
       { key: 'built', value: 1.5, leads: 0.5 },

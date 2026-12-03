@@ -207,8 +207,8 @@ export function Report({ model, cities, transect: current, place, onClose }: Rep
   const inHeat = peopleInHeat(detail, model.inside);
   const coords = ([lon, lat]: [number, number]) => t.coords(formatNumber(lat, 3), formatNumber(lon, 3));
   const pop = detail.cells.pop;
-  const causes = useMemo(() => hotTenthCauses(detail, model.hotspot), [detail, model.hotspot]);
-  const energy = useMemo(() => cityEnergy(detail), [detail]);
+  const causes = useMemo(() => hotTenthCauses(detail, model.inside, model.hotspot), [detail, model.inside, model.hotspot]);
+  const energy = useMemo(() => cityEnergy(detail, model.inside), [detail, model.inside]);
   const measures = useMemo(
     () => recommend({ features, values: model.hotspot.values, contributions: model.hotspot.contributions, cityMeans: model.cityMeans }, locale).slice(0, 3),
     [features, model, locale],

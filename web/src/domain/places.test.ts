@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CityDetail } from '../data/contract';
-import { cellProfile, districtAt, dominantFactorPerCell, hotspotProfile, hottestTenth } from './places';
+import { cellProfile, cityLstStats, districtAt, dominantFactorPerCell, hotspotProfile, hottestTenth } from './places';
 
 function city(): CityDetail {
   return {
@@ -35,10 +35,23 @@ describe('places', () => {
 
   it('averages the hottest tenth (cells at or above P90)', () => {
     const detail = city();
-    expect(hottestTenth(detail)).toEqual([2, 3]);
-    const hot = hotspotProfile(detail);
+    const everywhere = detail.cells.lst.map(() => true);
+    expect(hottestTenth(detail, everywhere)).toEqual([2, 3]);
+    const hot = hotspotProfile(detail, everywhere);
     expect(hot.lst).toBe(45.5);
     expect(hot.contributions.a).toBeCloseTo(1.2);
+  });
+
+  it('leaves cells outside the city line out of the hottest tenth', () => {
+    expect(hottestTenth(city(), [true, true, true, false])).toEqual([2]);
+  });
+
+  it('takes the hottest and coolest tenth over the cells inside the city line only', () => {
+    const stats = { lstMean: 40, lstMin: 30, lstMax: 60, lstP10: 31, lstP90: 58 };
+    const lst = [30, 32, 34, 36, 38, 40, 42, 44, 46, 48, 60, 60];
+    const inside = lst.map((_, i) => i < 10);
+    expect(cityLstStats(stats, lst, inside)).toEqual({ ...stats, lstP10: 31.8, lstP90: 46.2 });
+    expect(cityLstStats(stats, lst, lst.map(() => false))).toBe(stats);
   });
 
   it('finds the top heating factor per cell, null when nothing heats', () => {

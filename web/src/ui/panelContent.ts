@@ -71,7 +71,7 @@ export function panelContent(model: CityModel, place: PlaceProfile | null, place
   const remainder = unexplainedPart(subject, stats.lstMean);
   const unexplained = cause && !isNegligible(remainder) ? { label: ANSWER_TEXTS[locale].unexplained, value: remainder } : null;
 
-  const fluxes = place?.cell !== undefined ? cellFluxes(detail, place.cell) : meanFluxes(detail, hottestTenth(detail));
+  const fluxes = place?.cell !== undefined ? cellFluxes(detail, place.cell) : meanFluxes(detail, hottestTenth(detail, model.inside));
   const energy = energyView(detail, fluxes, subject.values, locale);
 
   return {

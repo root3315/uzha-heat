@@ -128,9 +128,9 @@ export interface CityEnergy {
 }
 
 /** The hottest tenth, the whole city and the greenest tenth side by side; null without energy data. */
-export function cityEnergy(detail: CityDetail): CityEnergy | null {
+export function cityEnergy(detail: CityDetail, inside: readonly boolean[]): CityEnergy | null {
   if (!detail.energy) return null;
-  const hot = meanFluxes(detail, hottestTenth(detail));
+  const hot = meanFluxes(detail, hottestTenth(detail, inside));
   const green = meanFluxes(detail, greenestTenth(detail));
   return hot && green ? { hot, mean: detail.energy.mean, green } : null;
 }

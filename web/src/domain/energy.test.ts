@@ -16,6 +16,8 @@ import {
   storageLine,
 } from './energy';
 
+const everywhere = (detail: { cells: { lst: number[] } }) => detail.cells.lst.map(() => true);
+
 const SURFACES = [
   { key: 'asphalt', label: 'Асфальт', heatCapacity: 1.94, conductivity: 0.75, admittance: 1205 },
   { key: 'concrete', label: 'Бетон', heatCapacity: 2.11, conductivity: 1.51, admittance: 1785 },
@@ -130,15 +132,15 @@ describe('the block and the city summary', () => {
   });
 
   it('sets the hottest tenth, the city and the greenest tenth side by side', () => {
-    const summary = cityEnergy(city());
+    const summary = cityEnergy(city(), everywhere(city()));
     expect(summary?.hot.le).toBe(0);
     expect(summary?.mean).toEqual(METHOD.mean);
     expect(summary?.green.le).toBe(380);
-    expect(cityEnergy(city(false))).toBeNull();
+    expect(cityEnergy(city(false), [])).toBeNull();
   });
 
   it('says the city summary in one sentence', () => {
-    const summary = cityEnergy(city());
+    const summary = cityEnergy(city(), everywhere(city()));
     expect(summary && plain(cityEnergyLine('Ташкент', summary, 'ru'))).toBe(
       'Самые горячие участки Ташкента отдают воздуху 270 Вт/м², самые зелёные 80 Вт/м²: на испарение у первых уходит 0 % энергии, у вторых 73 %.',
     );

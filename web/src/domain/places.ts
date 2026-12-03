@@ -1,5 +1,5 @@
-import type { CityDetail, FeatureMeta } from '../data/contract';
-import { mean, meanAt, pointInGeometry } from './stats';
+import type { CityDetail, FeatureMeta, LstStats } from '../data/contract';
+import { mean, meanAt, pointInGeometry, quantile } from './stats';
 
 /** Everything the panel needs to describe one place: a single cell or the city's hottest tenth. */
 export interface PlaceProfile {
@@ -38,14 +38,26 @@ export function cellProfile(detail: CityDetail, index: number): PlaceProfile {
   };
 }
 
-export function hottestTenth(detail: CityDetail): number[] {
-  return detail.cells.lst.flatMap((t, i) => (t >= detail.stats.lstP90 ? [i] : []));
+/**
+ * The city's temperature figures with the hottest and coolest tenth taken over the cells inside the city outline:
+ * the ring of land around the city that the map also covers is not the city. Mean, minimum and maximum stay as the
+ * pipeline wrote them, over the whole map, since the colour scale and the isotherms are drawn from them.
+ */
+export function cityLstStats(stats: LstStats, lst: readonly number[], inside: readonly boolean[]): LstStats {
+  const city = lst.filter((t, i) => inside[i] && Number.isFinite(t));
+  if (city.length === 0) return stats;
+  return { ...stats, lstP10: quantile(city, 0.1), lstP90: quantile(city, 0.9) };
+}
+
+/** Cells of the city's hottest tenth: inside the city outline, at or above its 90th percentile (`stats.lstP90`). */
+export function hottestTenth(detail: CityDetail, inside: readonly boolean[]): number[] {
+  return detail.cells.lst.flatMap((t, i) => (inside[i] && t >= detail.stats.lstP90 ? [i] : []));
 }
 
 /** Averages over the hottest tenth of the city: the subject of the city-wide answer. */
-export function hotspotProfile(detail: CityDetail): PlaceProfile {
+export function hotspotProfile(detail: CityDetail, inside: readonly boolean[]): PlaceProfile {
   const { cells, features } = detail;
-  const members = hottestTenth(detail);
+  const members = hottestTenth(detail, inside);
   return {
     kind: 'hotspot',
     lst: meanAt(cells.lst, members),
