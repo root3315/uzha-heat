@@ -123,6 +123,8 @@ export const PANEL_TEXTS = texts(
     figureCity: (min: string, max: string) => `surface temperature, city average, from ${min} to ${max}. Air is cooler.`,
     energyPlace: 'Physics of the cell',
     energyHot: 'Physics of the hottest 10% of the city',
+    estimatePlace: 'Energy estimate for the cell',
+    estimateHot: 'Energy estimate for the hottest 10% of the city',
     ramp: (value: string) => `City temperature scale, ${value} marked`,
   },
   {
@@ -132,6 +134,8 @@ export const PANEL_TEXTS = texts(
     figureCity: (min, max) => `температура поверхности, в среднем по городу, от ${min} до ${max}. Воздух прохладнее.`,
     energyPlace: 'Физика участка',
     energyHot: 'Физика самых горячих 10 % города',
+    estimatePlace: 'Оценка энергии участка',
+    estimateHot: 'Оценка энергии самых горячих 10 % города',
     ramp: (value) => `Шкала температуры города, отмечено ${value}`,
   },
 );
@@ -141,11 +145,13 @@ export const ENERGY_UI_TEXTS = texts(
     intake: { before: 'Sunlight absorbed: ', middle: "; after the surface's own thermal radiation, ", after: ' is left. Where it goes:' },
     rows: { hot: 'Hottest 10% of the city', mean: 'Whole city', green: 'Greenest 10% of the city' },
     split: (air: string, evaporation: string) => `to the air ${air} · to evaporation ${evaporation}`,
+    estimate: 'A simple balance from the satellite temperature and the weather, not the calibrated physics model.',
   },
   {
     intake: { before: 'Поглощено солнца ', middle: ', после теплового излучения остаётся ', after: '. Куда оно уходит:' },
     rows: { hot: 'Самые горячие 10 % города', mean: 'Весь город', green: 'Самые зелёные 10 % города' },
     split: (air, evaporation) => `в воздух ${air} · на испарение ${evaporation}`,
+    estimate: `Простой баланс по температуре со спутника и${NBSP}погоде, не${NBSP}откалиброванная физическая модель.`,
   },
 );
 

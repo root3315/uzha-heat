@@ -1,6 +1,8 @@
 import type { Fluxes } from '../data/contract';
+import { loadPhysics } from '../data/load';
 import { SINKS, formatWatts, sinkLabel, sinkShares, type CityEnergy, type EnergyView, type Sink } from '../domain/energy';
 import { capitalize } from '../domain/phrase';
+import { useAsync } from './hooks';
 import { useLocale } from './locale';
 import { ENERGY_UI_TEXTS } from './ui.texts';
 import { SinkIcon } from './icons';
@@ -71,14 +73,27 @@ function SinkFigures({ fluxes }: { fluxes: Fluxes }) {
   );
 }
 
-/** "Physics of the place": where the place's sunlight goes at about 11 am, and why it stays warm into the evening. */
-export function EnergyBlock({ view, title }: { view: EnergyView; title: string }) {
+/**
+ * Whether the energy blocks of a city are only the simple balance from the city file: its physics model is not
+ * published (physics.json has no entry for it), so they must not be called physics.
+ */
+export function useEnergyIsEstimate(cityId: string): boolean {
+  const physics = useAsync(loadPhysics, []);
+  return physics.status === 'ready' && physics.data[cityId] === undefined;
+}
+
+/**
+ * "Physics of the place": where the place's sunlight goes at about 11 am, and why it stays warm into the evening.
+ * Where the city has no published physics it is titled an estimate and says what it is in one line.
+ */
+export function EnergyBlock({ view, title, estimate = false }: { view: EnergyView; title: string; estimate?: boolean }) {
   const { fluxes } = view;
   const locale = useLocale();
-  const { intake } = ENERGY_UI_TEXTS[locale];
+  const { intake, estimate: whatItIs } = ENERGY_UI_TEXTS[locale];
   return (
     <section className="energy" aria-label={title}>
       <h2 className="energy__title">{title}</h2>
+      {estimate && <p className="energy__note">{whatItIs}</p>}
       <p className="energy__lead">{view.verdict}</p>
       <p className="energy__intake">
         {intake.before}
