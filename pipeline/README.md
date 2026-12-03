@@ -40,6 +40,22 @@ PYTHONUTF8=1 python -m pipeline.run --all --only energy
 
 A full run does all three steps too, at the end.
 
+The whole country from MODIS 1 km is a separate step (`uzha/country.py`): the summer surface heat island, day and
+night, of the 14 regional centres and six more large cities, and two coloured pictures of the country's LST:
+
+```bash
+PYTHONUTF8=1 python -m pipeline.country
+```
+
+It fetches the 8-day MOD11A2/MYD11A2 composites over Uzbekistan's box (+0.4°) in three latitude bands (cached under
+`pipeline/cache/modis_uzbekistan_*`; the first run reads a few thousand COG windows), WorldCover and the DEM around
+each city, and writes `country.json`, `country-day.png` and `country-night.png` (see `docs/data-contract.md`).
+Urban = 1 km pixels whose centre is inside the city's OSM administrative boundary (`pipeline/boundaries/<id>.geojson`,
+from Nominatim) with WorldCover built-up share ≥ 0.3; ring = pixels 2–10 km from the urban edge with built-up < 0.05,
+open water ≤ 0.05 and elevation within ±100 m of the urban median. The boundary matters: in the Fergana valley and
+Khorezm the villages around a city are built up enough to chain a connected patch of built-up pixels far out of it.
+The country outline is geoBoundaries ADM0 (`pipeline/boundaries/uzbekistan.geojson`).
+
 Land cover for the map's "Cover" view is a small separate step (WorldCover from Planetary Computer, a few MB):
 
 ```bash
