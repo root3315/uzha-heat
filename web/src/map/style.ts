@@ -123,8 +123,13 @@ function facilityData(model: CityModel) {
 const THREE_D_GROUND = 0.14;
 
 /** Colour and strength of a shape on an extra layer by its palette step `c` (the layer has already turned its scale round). */
-function stepColor(tokens: MapTokens): ExpressionSpecification {
+export function stepColor(tokens: MapTokens): ExpressionSpecification {
   return ['match', ['get', 'c'], ...tokens.classes.flatMap((color, c) => [c, color]), tokens.ground] as unknown as ExpressionSpecification;
+}
+
+/** Ink classes for a layer that is not a temperature: darker is more, whichever way the layer's colours would run. */
+export function inkColor(tokens: MapTokens, alphas: readonly number[]): ExpressionSpecification {
+  return ['match', ['get', 'k'], ...alphas.flatMap((a, k) => [k, withAlpha(tokens.ink, a)]), tokens.ground] as unknown as ExpressionSpecification;
 }
 
 export function stepOpacity(tokens: MapTokens, scale = 1): ExpressionSpecification {

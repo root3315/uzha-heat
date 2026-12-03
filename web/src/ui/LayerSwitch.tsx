@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { isPhysicsLayer, LAYER_SPECS, legendClasses, type MapLayer, type MapOverlay, type MenuGroup } from '../domain/layers';
+import { INK_ALPHA, isInkLayer, isPhysicsLayer, LAYER_SPECS, legendClasses, type MapLayer, type MapOverlay, type MenuGroup } from '../domain/layers';
 import type { Locale } from '../i18n/locale';
 import type { PhysicsSolve } from './cityPhysics';
 import { DATA_STATUS_TEXTS } from './dataStatus.texts';
@@ -165,7 +165,11 @@ export function LayerKey({ layer, overlay, physics, hour, period, opacity, onOpa
   const opacityId = useId();
   const { unit } = LAYER_SPECS[layer];
   const digits = overlay?.scale.digits ?? 0;
+  // A difference reads in degrees; K stays only in the title, where the unit is named once.
   const value = (v: number) => (unit === 'celsius' || unit === 'kelvin' ? formatDeg(v, digits) : formatNumber(v, digits));
+  // Shares live between 0 and 1: a step past either end has no tick.
+  const tick = (v: number | null) => (v === null || (unit === 'ratio' && (v < 0 || v > 1)) ? '' : value(v));
+  const ink = isInkLayer(layer);
   const label = (from: number | null, to: number | null) => {
     if (from === null && to !== null) return t.below(value(to));
     if (to === null && from !== null) return t.above(value(from));
@@ -186,17 +190,22 @@ export function LayerKey({ layer, overlay, physics, hour, period, opacity, onOpa
       ) : (
         overlay && (
           <ol className="layer-key__steps">
-            {legendClasses(overlay.scale).map(({ colour, from, to }) => (
+            {legendClasses(overlay.scale).map(({ colour, from, to }, k) => (
               <li key={`${colour}-${from}`} title={label(from, to)}>
-                <span className="layer-key__swatch" style={{ background: `var(--t${colour})`, opacity: `calc(var(--o${colour}) * ${opacity})` }} />
-                <span className="layer-key__tick num">{from === null ? '' : value(from)}</span>
+                <span
+                  className="layer-key__swatch"
+                  style={ink ? { background: 'var(--ink)', opacity: (INK_ALPHA[k] ?? 0.5) * opacity } : { background: `var(--t${colour})`, opacity: `calc(var(--o${colour}) * ${opacity})` }}
+                />
+                <span className="layer-key__tick num">{tick(from)}</span>
               </li>
             ))}
           </ol>
         )
       )}
       <p className="layer-key__note">{t.note[layer](hour)}</p>
-      <p className="layer-key__source">{sourceLine(layer, physics, period, locale, formatNumber)}</p>
+      <p className="layer-key__source" title={sourceLine(layer, physics, period, locale, formatNumber)}>
+        {sourceLine(layer, physics, period, locale, formatNumber)}
+      </p>
       <div className="layer-key__opacity">
         <label htmlFor={opacityId}>{t.opacity}</label>
         <input

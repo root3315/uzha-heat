@@ -610,3 +610,29 @@
 .rp-table td .rp-table__note {
   font: 400 0.6rem/1.4 var(--font-mono);
 }
+/* Paper has no buttons: folded blocks print open, their summary as a plain subheading. */
+.rp-part details > summary {
+  min-height: 0;
+  padding: 0;
+  background: none;
+  color: var(--ink);
+  font: 700 0.95rem/1.2 var(--font-display);
+  pointer-events: none;
+}
+@media print {
+  .rp-part details > :not(summary) {
+    display: block;
+  }
+}
+.rp-table--scenarios {
+  table-layout: fixed;
+}
+.rp-table--scenarios tbody th {
+  width: 52%;
+}
+.rp-table--scenarios td {
+  white-space: nowrap;
+}
+.rp-table--scenarios td:last-child {
+  padding-right: 2px;
+}
