@@ -20,7 +20,7 @@ describe('physics', () => {
   });
 
   it('sorts the budget by size of the part, labelled', () => {
-    const rows = budgetRows({ observed: 2, groups: [{ id: 'albedo', contribution: 0.1 }, { id: 'sealing', contribution: -0.9 }], other: 2.8, modelGap: null, sample: null }, 'en');
+    const rows = budgetRows({ observed: 2, groups: [{ id: 'albedo', contribution: 0.1 }, { id: 'sealing', contribution: -0.9 }], other: 2.8, modelGap: null, referenceState: null, sample: null }, 'en');
     expect(rows.map((r) => r.id)).toEqual(['sealing', 'albedo']);
     expect(rows[0]?.label).toBe('Sealed share of the ground');
   });

@@ -5,12 +5,14 @@ import { capitalize } from '../../domain/phrase';
 import type { Evidence as EvidenceData } from '../../domain/recommendations';
 import type { CityModel } from '../../domain/cityModel';
 import type { MapMark } from '../../map/CityMap';
-import { useFormats } from '../locale';
+import { cityName } from '../../domain/dataTexts';
+import { useFormats, useLocale } from '../locale';
 import type { CauseRow, PanelContent } from '../panelContent';
 import { EnergyBlock } from '../Energy';
 import { CauseIcon } from '../icons';
 import { directionOf, HatchSwatch, usePatternFill } from '../patterns';
 import { Phrase } from '../Phrase';
+import { PhysicsFactors } from '../PhysicsFactors';
 import { PlantingPlanBlock } from '../PlantingPlan';
 import { SurfacesBlock } from '../Surfaces';
 import { WhatIfBlock } from '../WhatIf';
@@ -119,6 +121,7 @@ function AdviceBlock({ advice, expanded }: { advice: Advice; expanded: boolean }
 export function Panel({ model, content, header, footer, expanded = false, onPick, onPlan, planOpen = false }: PanelProps) {
   const { stats } = model.detail;
   const { formatNumber, formatDegSigned } = useFormats();
+  const locale = useLocale();
   const scale = Math.max(BAR_SCALE_MIN, Math.abs(content.cause?.value ?? 0) * 1.15);
   return (
     <div className="panel">
@@ -156,7 +159,7 @@ export function Panel({ model, content, header, footer, expanded = false, onPick
             <RestRows rows={content.rest.rows} />
           </div>
         ) : (
-          <details className="rest">
+          <details className="rest" open={content.isCity}>
             <summary className="rest__summary">{content.rest.summary}</summary>
             <RestRows rows={content.rest.rows} />
           </details>
@@ -166,6 +169,7 @@ export function Panel({ model, content, header, footer, expanded = false, onPick
           {content.unexplained.label} · {formatDegSigned(content.unexplained.value)}
         </p>
       )}
+      {content.isCity && <PhysicsFactors cityId={model.detail.city.id} cityName={cityName(model.detail.city, locale)} />}
       {content.whatIfCell !== null && !expanded && <SurfacesBlock detail={model.detail} cell={content.whatIfCell} />}
 
       {content.energy && <EnergyBlock view={content.energy.view} title={content.energy.title} />}
