@@ -2219,3 +2219,82 @@ summary.rest__summary:hover,
   color: var(--ink-2);
   text-decoration: line-through;
 }
+
+/* Where the pointer is, next to the scale bar. Mouse only: a finger has no hover. */
+.map__coords {
+  position: absolute;
+  left: 124px;
+  bottom: 12px;
+  z-index: 2;
+  margin: 0;
+  color: var(--ink-2);
+  font: 400 10px/1 var(--font-mono);
+  pointer-events: none;
+}
+@media (pointer: coarse) {
+  .map__coords {
+    display: none;
+  }
+}
+
+/* Find a place: a field with a list under it. */
+.find {
+  position: relative;
+  flex: 1 1 100%;
+  order: 3;
+}
+.find__field {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--ink);
+  font: 400 0.9rem var(--font-body);
+}
+.find__field::placeholder {
+  color: var(--ink-2);
+}
+.find__field:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.find__list {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 20;
+  max-height: 320px;
+  overflow: auto;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--card);
+  box-shadow: 0 10px 30px rgba(18, 20, 23, 0.12);
+}
+.find__option {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  cursor: pointer;
+}
+.find__option[aria-selected='true'],
+.find__option:hover {
+  background: var(--paper-2);
+}
+.find__kind {
+  flex: none;
+  color: var(--ink-2);
+  font: 400 0.65rem var(--font-mono);
+}
+.find__message {
+  margin-top: 6px;
+  color: var(--ink-2);
+  font: 400 0.7rem/1.4 var(--font-mono);
+}

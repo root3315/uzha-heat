@@ -31,7 +31,9 @@ import { followView, hasBuildingsFile } from './fileBuildings';
 import { buildingClass } from './heatBuildings';
 import { IsothermLabelLayer } from './isothermLabels';
 import { MAP_TEXTS, type MapTexts } from './map.texts';
-import { nameFromBasemap, siteFromBasemap } from './placeNames';
+import { formatLonLat } from '../domain/findPlace';
+import type { NamedPoint } from '../domain/placeName';
+import { namedPoints, nameFromBasemap, siteFromBasemap } from './placeNames';
 import { BUILDINGS_MIN_ZOOM, GROUND_HEAT, LAYER, MAP_LINES, SOURCE, bandOpacity, buildStyle, GROUND_NO_DATA, isolinePaint, stepOpacity, type Ground } from './style';
 import { readTokens, type MapTokens } from './tokens';
 
@@ -51,6 +53,10 @@ export interface CityMapHandle {
   siteAt(point: LonLat): Site | null;
   /** Frames these points, so marks that crowd each other at the city's zoom stand apart. */
   frame(points: readonly LonLat[]): void;
+  /** Brings a point to the middle of the map, close enough to see its street. */
+  flyTo(point: LonLat): void;
+  /** Places the basemap names in the tiles it has loaded, for the search. */
+  places(): NamedPoint[];
 }
 
 export interface MapMark {
@@ -116,6 +122,8 @@ const THREE_D_TRANSECT_OPACITY = 0.55;
 const CLICK_SLOP_PX = 6;
 const HINT_KEY = 'uzha.handles-hinted';
 const HINT_MS = 2600;
+/** A found place is shown at street level, not at the whole city's zoom. */
+const FLY_ZOOM = 13;
 const TAP_TIP_MS = 2400;
 const EMPTY = { type: 'FeatureCollection' as const, features: [] };
 const FACILITY_TYPES: FacilityType[] = ['school', 'kindergarten', 'clinic', 'hospital'];
@@ -207,6 +215,7 @@ export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(
   const labelsRef = useRef<SVGSVGElement>(null);
   const tipRef = useRef<HTMLParagraphElement>(null);
   const noticeRef = useRef<HTMLParagraphElement>(null);
+  const coordsRef = useRef<HTMLParagraphElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const markersRef = useRef<Marker[]>([]);
   // A drag that drew a section ends in a click; neither the map nor a mark may treat it as picking a place.
@@ -239,6 +248,14 @@ export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(
         duration: reducedMotion() ? 0 : 900,
         essential: false,
       });
+    },
+    flyTo(point) {
+      const map = mapRef.current;
+      if (!map) return;
+      map.easeTo({ center: point, zoom: Math.max(map.getZoom(), FLY_ZOOM), padding: latest.current.padding, duration: reducedMotion() ? 0 : 900 });
+    },
+    places() {
+      return mapRef.current ? namedPoints(mapRef.current, locale) : [];
     },
   }));
 
@@ -340,8 +357,12 @@ export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(
     const hideTip = () => tip.classList.remove('is-on');
     map.on('mousemove', (event) => {
       if (!draft) showTip(event);
+      if (coordsRef.current) coordsRef.current.textContent = formatLonLat([event.lngLat.lng, event.lngLat.lat]);
     });
-    map.on('mouseout', hideTip);
+    map.on('mouseout', () => {
+      hideTip();
+      if (coordsRef.current) coordsRef.current.textContent = '';
+    });
     map.on('movestart', hideTip);
 
     let draft: { start: LonLat; x: number; y: number; moved: boolean } | null = null;
@@ -705,6 +726,7 @@ export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(
       <div ref={containerRef} className="map__canvas" />
       <svg ref={labelsRef} className="map__labels" aria-hidden="true" />
       <p ref={tipRef} className="map__tip" aria-hidden="true" />
+      <p ref={coordsRef} className="map__coords num" aria-hidden="true" />
       <p ref={noticeRef} className="map__notice" role="status">
         {t.basemapFailed}
       </p>
