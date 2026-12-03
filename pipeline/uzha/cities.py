@@ -117,6 +117,15 @@ CITIES = {
         bbox=(65.26, 40.07, 65.43, 40.13),
         wiki_title="Навои (город)",
     ),
+    "jizzakh": City(
+        id="jizzakh",
+        name="Джизак",
+        name_en="Jizzakh",
+        country="Узбекистан",
+        center=(67.8234, 40.1332),
+        bbox=(67.76, 40.09, 67.91, 40.18),
+        wiki_title="Джизак",
+    ),
 }
 
 

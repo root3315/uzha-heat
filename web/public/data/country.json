@@ -322,7 +322,7 @@
     "ringPixels": 333
    },
    "reason": null,
-   "detail": false
+   "detail": true
   },
   {
    "id": "guliston",
