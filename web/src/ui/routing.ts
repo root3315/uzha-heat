@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
  * `/method/<id>` is the full method, `/about` (or `/about/<id>`, to return to that city's map) explains the project.
  * Old `#/city/<id>` links still land on the tool.
  */
-export type Route = { view: 'story' | 'tool' | 'method' | 'about'; cityId: string | null };
+export type Route = { view: 'story' | 'tool' | 'method' | 'about' | 'country'; cityId: string | null };
 
 const BASE = import.meta.env.BASE_URL;
 
@@ -29,6 +29,7 @@ export function parseRoute(pathname: string, hash = '', base = '/'): Route {
   if (first === 'map') return { view: 'tool', cityId };
   if (first === 'method') return { view: 'method', cityId };
   if (first === 'about') return { view: 'about', cityId };
+  if (first === 'uzbekistan') return { view: 'country', cityId: null };
   return { view: 'story', cityId: null };
 }
 
@@ -38,6 +39,10 @@ export function toolHref(cityId: string, base = BASE): string {
 
 export function methodHref(cityId: string, base = BASE): string {
   return `${base}method/${encodeURIComponent(cityId)}`;
+}
+
+export function countryHref(base = BASE): string {
+  return `${base}uzbekistan`;
 }
 
 export function aboutHref(cityId: string | null, base = BASE): string {

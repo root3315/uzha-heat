@@ -13,7 +13,8 @@ import { useLocale, useTexts } from './locale';
 import { MethodPage } from './MethodPage';
 import { cityModel, watchLoad } from './models';
 import { PatternDefs } from './patterns';
-import { aboutHref, methodHref, navigate, redirect, toolHref, useRoute, type Route } from './routing';
+import { CountryPage } from './CountryPage';
+import { aboutHref, countryHref, methodHref, navigate, redirect, toolHref, useRoute, type Route } from './routing';
 import { Tool } from './Tool';
 import { APP_TEXTS } from './ui.texts';
 
@@ -78,7 +79,7 @@ function Page({ cities, route }: { cities: CitySummary[]; route: Route }) {
   const landingCity = cities[0];
   const subject = route.view === 'story' ? landingCity : city;
   const [attempt, setAttempt] = useState(0);
-  const state = useAsync(() => (subject ? cityModel(subject.id) : Promise.resolve(null)), [subject?.id, attempt]);
+  const state = useAsync(() => (subject && route.view !== 'country' ? cityModel(subject.id) : Promise.resolve(null)), [subject?.id, attempt, route.view === 'country']);
   const model = state.status === 'ready' ? state.data : null;
   const [found, setFound] = useState<ReadonlySet<number>>(() => new Set());
   const [notice, setNotice] = useState<string | null>(null);
@@ -86,7 +87,7 @@ function Page({ cities, route }: { cities: CitySummary[]; route: Route }) {
 
   // An unknown city in the address: open the first one instead, and say so.
   useEffect(() => {
-    if (route.view === 'story' || !route.cityId || known || !city) return;
+    if (route.view === 'story' || route.view === 'country' || !route.cityId || known || !city) return;
     setNotice(t.unknownCity(route.cityId, cityName(city, locale)));
     redirect(route.view === 'tool' ? toolHref(city.id) : route.view === 'about' ? aboutHref(city.id) : methodHref(city.id));
   }, [route.view, route.cityId, known, city, t, locale]);
@@ -107,7 +108,7 @@ function Page({ cities, route }: { cities: CitySummary[]; route: Route }) {
 
   useEffect(() => {
     const name = subject ? cityName(subject, locale) : '';
-    const titles = { tool: t.titleTool(name), method: t.titleMethod(name), about: t.titleAbout, story: t.titleStory };
+    const titles = { tool: t.titleTool(name), method: t.titleMethod(name), about: t.titleAbout, story: t.titleStory, country: t.titleCountry };
     document.title = titles[route.view];
   }, [route.view, subject, locale, t]);
 
@@ -118,10 +119,20 @@ function Page({ cities, route }: { cities: CitySummary[]; route: Route }) {
       onLanding={route.view === 'story'}
       about={aboutHref(route.view === 'story' ? null : (subject?.id ?? null))}
       onAbout={route.view === 'about'}
+      country={countryHref()}
+      onCountry={route.view === 'country'}
     />
   );
   const noticeLine = notice && <Notice text={notice} onClose={() => setNotice(null)} />;
 
+  if (route.view === 'country') {
+    return (
+      <>
+        {bar}
+        <CountryPage key={locale} />
+      </>
+    );
+  }
   if (!subject) return <Status>{t.noCities}</Status>;
   if (state.status === 'loading' && isBooting()) return null;
   if (state.status !== 'ready' || !model) {

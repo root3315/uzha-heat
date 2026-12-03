@@ -14,6 +14,7 @@ export const APP_TEXTS = texts(
     titleMethod: (city: string) => `How it is calculated: ${city}, UzHa`,
     titleStory: 'UzHa: where the city overheats in summer',
     titleAbout: 'About: heat islands and how UzHa reads them',
+    titleCountry: 'Uzbekistan: heat islands of the regional centres, UzHa',
     noCities: 'cities.json has no cities.',
     cityFailed: (city: string) => `Could not load the data for ${city}. Check the connection and try again.`,
     cityEmpty: (city: string) => `There is no data for ${city} yet.`,
@@ -30,6 +31,7 @@ export const APP_TEXTS = texts(
     titleMethod: (city) => `Как посчитано: ${city}, UzHa`,
     titleStory: 'UzHa: где город перегревается летом',
     titleAbout: 'О проекте: острова тепла и как их читает UzHa',
+    titleCountry: 'Узбекистан: острова тепла областных центров, UzHa',
     noCities: 'В cities.json нет ни одного города.',
     cityFailed: (city) => `Не получилось загрузить данные ${genitive(city)}. Проверьте связь и попробуйте ещё раз.`,
     cityEmpty: (city) => `Для ${genitive(city)} данных пока нет.`,
@@ -42,6 +44,7 @@ export const BAR_TEXTS = texts(
   {
     sections: { problem: 'Problem', why: 'Why it is hot', cities: 'Cities', method: 'Method' },
     sectionsLabel: 'Sections',
+    country: 'Uzbekistan',
     about: 'About',
     openMap: 'Open the map',
     map: 'Map',
@@ -52,6 +55,7 @@ export const BAR_TEXTS = texts(
   {
     sections: { problem: 'Проблема', why: 'Почему жарко', cities: 'Города', method: 'Как считали' },
     sectionsLabel: 'Разделы',
+    country: 'Узбекистан',
     about: 'О проекте',
     openMap: 'Открыть карту',
     map: 'Карта',
