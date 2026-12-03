@@ -110,13 +110,31 @@ def write_json(path: Path, payload) -> None:
 
 
 def update_cities_index(path: Path, entry: dict, order: list) -> list:
-    """Insert or replace `entry` in cities.json, keeping registry order."""
+    """Insert or replace `entry` in cities.json, keeping registry order and the optional files the city already has."""
     entries = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
     by_id = {e["id"]: e for e in entries}
-    by_id[entry["id"]] = entry
+    files = by_id.get(entry["id"], {}).get("files")
+    by_id[entry["id"]] = dict(entry, files=files) if files is not None and "files" not in entry else entry
     ordered = [by_id[i] for i in order if i in by_id] + [e for i, e in by_id.items() if i not in order]
     write_json(path, ordered)
     return ordered
+
+
+OPTIONAL_FILES = ("night", "landcover", "photo")
+
+
+def mark_city_file(path: Path, city_id: str, kind: str) -> None:
+    """Record in cities.json that the city has its optional `kind` file, so the site fetches only what exists."""
+    if kind not in OPTIONAL_FILES:
+        raise ValueError(f"unknown optional file {kind!r}")
+    if not path.exists():
+        return
+    entries = json.loads(path.read_text(encoding="utf-8"))
+    for entry in entries:
+        if entry["id"] == city_id:
+            have = set(entry.get("files", [])) | {kind}
+            entry["files"] = [k for k in OPTIONAL_FILES if k in have]
+    write_json(path, entries)
 
 
 def _polygon_geometry(polygon) -> dict:

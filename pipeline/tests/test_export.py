@@ -1,6 +1,7 @@
 import json
 
 import numpy as np
+import pytest
 from shapely.geometry import box
 
 from pipeline.uzha import export
@@ -101,3 +102,18 @@ def test_period_lists_the_scene_times_in_utc_only_when_known():
     block = export.period("summer", 2, 1, times)
     assert block["sceneTimes"] == ["2023-06-01T05:51:07Z", "2024-07-02T05:50:00Z"]
     assert "sceneTimes" not in export.period("summer", 2, 1)
+
+
+def test_mark_city_file_records_optional_files_and_survives_a_rerun(tmp_path):
+    index = tmp_path / "cities.json"
+    export.write_json(index, [{"id": "tashkent"}, {"id": "andijan"}])
+    export.mark_city_file(index, "tashkent", "photo")
+    export.mark_city_file(index, "tashkent", "night")
+    export.mark_city_file(index, "tashkent", "night")
+    entries = json.loads(index.read_text(encoding="utf-8"))
+    assert entries[0]["files"] == ["night", "photo"]
+    assert "files" not in entries[1]
+    rerun = export.update_cities_index(index, {"id": "tashkent", "name": "x"}, ["tashkent", "andijan"])
+    assert rerun[0] == {"id": "tashkent", "name": "x", "files": ["night", "photo"]}
+    with pytest.raises(ValueError):
+        export.mark_city_file(index, "tashkent", "seb")

@@ -1,6 +1,6 @@
 import type { MultiPolygon, Polygon } from 'geojson';
 import { boundaryGeometry } from './boundary';
-import type { CityDetail, CitySummary, TreeModel } from './contract';
+import type { CityDetail, CityFile, CitySummary, TreeModel } from './contract';
 import { parseGroundImage, parseLandCover, type GroundImage, type LandCover } from './landcover';
 import { parseNight, type NightGrid } from './night';
 import { parseCities, parseCityDetail, parseTreeModel } from './parse';
@@ -114,13 +114,23 @@ export function loadTreeModel(id: string): Promise<TreeModel> {
   return model;
 }
 
+/** The optional files each city declares in cities.json; a city not listed, or without the field, has each one tried. */
+const declaredFiles = new Map<string, readonly CityFile[]>();
+
+/** Whether a city may have an optional file: yes when it declares it, or declares nothing (older data). */
+export function mayHaveFile(files: readonly CityFile[] | undefined, file: CityFile): boolean {
+  return files === undefined || files.includes(file);
+}
+
+const declares = (id: string, file: CityFile): boolean => mayHaveFile(declaredFiles.get(id), file);
+
 const nights = new Map<string, Promise<NightGrid | null>>();
 
 /** The city's MODIS night grid, `night-<id>.json`, fetched once per city; null when missing or unreadable. */
 export function loadNight(id: string): Promise<NightGrid | null> {
   let night = nights.get(id);
   if (!night) {
-    night = fetchJson(`night-${encodeURIComponent(id)}.json`).then(parseNight, () => null);
+    night = declares(id, 'night') ? fetchJson(`night-${encodeURIComponent(id)}.json`).then(parseNight, () => null) : Promise.resolve(null);
     nights.set(id, night);
   }
   return night;
@@ -133,7 +143,9 @@ export function loadLandCover(id: string): Promise<LandCover | null> {
   let cover = covers.get(id);
   if (!cover) {
     const name = `landcover/${encodeURIComponent(id)}`;
-    cover = fetchJson(`${name}.json`).then((raw) => parseLandCover(raw, dataUrl(`${name}.png`)), () => null);
+    cover = declares(id, 'landcover')
+      ? fetchJson(`${name}.json`).then((raw) => parseLandCover(raw, dataUrl(`${name}.png`)), () => null)
+      : Promise.resolve(null);
     covers.set(id, cover);
   }
   return cover;
@@ -146,7 +158,9 @@ export function loadPhoto(id: string): Promise<GroundImage | null> {
   let photo = photos.get(id);
   if (!photo) {
     const name = `photo/${encodeURIComponent(id)}`;
-    photo = fetchJson(`${name}.json`).then((raw) => parseGroundImage(raw, dataUrl(`${name}.webp`)), () => null);
+    photo = declares(id, 'photo')
+      ? fetchJson(`${name}.json`).then((raw) => parseGroundImage(raw, dataUrl(`${name}.webp`)), () => null)
+      : Promise.resolve(null);
     photos.set(id, photo);
   }
   return photo;
@@ -169,8 +183,11 @@ export function loadSeb(id: string): Promise<SebCity> {
   return seb;
 }
 
+/** The published cities; also notes which optional files each one has, so the others are never fetched. */
 export async function loadCities(): Promise<CitySummary[]> {
-  return parseCities(await fetchJson('cities.json'));
+  const cities = parseCities(await fetchJson('cities.json'));
+  for (const city of cities) if (city.files) declaredFiles.set(city.id, city.files);
+  return cities;
 }
 
 /** The raw city file, with download progress. Parsed separately, so a worker can parse its own copy. */
