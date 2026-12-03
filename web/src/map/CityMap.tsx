@@ -263,6 +263,39 @@ function handleElement(letter: string, t: MapTexts): HTMLDivElement {
   return element;
 }
 
+/** The map's own words in another language: its buttons, its scale, the gesture hint and the section's ends. */
+function retellMap(map: MapLibreMap, t: MapTexts, handles: Marker[]): void {
+  const words = t.controls;
+  map._locale = { ...map._locale, ...words };
+  const container = map.getContainer();
+  const name = (selector: string, key: string) => {
+    const element = container.querySelector(selector);
+    const text = words[key];
+    if (!element || !text) return;
+    element.setAttribute('title', text);
+    element.setAttribute('aria-label', text);
+  };
+  name('.maplibregl-ctrl-zoom-in', 'NavigationControl.ZoomIn');
+  name('.maplibregl-ctrl-zoom-out', 'NavigationControl.ZoomOut');
+  name('.maplibregl-ctrl-attrib-button', 'AttributionControl.ToggleAttribution');
+  const mac = /Mac|iPhone|iPad/.test(navigator.platform);
+  const desktop = container.querySelector('.maplibregl-desktop-message');
+  if (desktop) desktop.textContent = words[mac ? 'CooperativeGesturesHandler.MacHelpText' : 'CooperativeGesturesHandler.WindowsHelpText'] ?? '';
+  const mobile = container.querySelector('.maplibregl-mobile-message');
+  if (mobile) mobile.textContent = words['CooperativeGesturesHandler.MobileHelpText'] ?? '';
+  handles.forEach((marker, i) => {
+    const letter = t.ends[i] ?? '';
+    const element = marker.getElement();
+    element.setAttribute('aria-label', t.handle(letter));
+    const mark = element.querySelector('.handle__mark');
+    if (mark) mark.textContent = letter;
+    const hint = element.querySelector('.handle__hint');
+    if (hint) hint.textContent = t.drag;
+  });
+  // The scale redraws its unit on the next move; one now, so it does not wait for the reader to move the map.
+  map.fire('move');
+}
+
 /** MapLibre moves the marker element by its transform, so the look and the hover scale live on an inner span. */
 function markElement(mark: MapMark): HTMLButtonElement {
   const element = document.createElement('button');
@@ -580,6 +613,15 @@ export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(
       labelSvg.replaceChildren();
     };
   }, [model]);
+
+  // Another language keeps the map as it is (its camera, its layers, its tiles): only its words change.
+  const shownLocale = useRef(locale);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || shownLocale.current === locale) return;
+    shownLocale.current = locale;
+    retellMap(map, t, markersRef.current);
+  }, [locale]);
 
   const paddingKey = `${padding.top} ${padding.right} ${padding.bottom} ${padding.left}`;
   const firstFit = useRef(true);

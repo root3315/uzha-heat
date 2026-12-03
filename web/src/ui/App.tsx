@@ -208,8 +208,8 @@ function Page({ cities, route }: { cities: CitySummary[]; route: Route }) {
     <>
       {bar}
       {noticeLine}
-      {/* A new language remounts the map pages: the map, its labels and the picked place's name are built once per mount. */}
-      {route.view === 'tool' && <Tool key={`${model.detail.city.id}-${locale}`} model={model} cities={cities} onCity={(id, query) => navigate(`${toolHref(id)}${query}`)} />}
+      {/* Another city is a new map; another language is the same map in other words (the Tool renames what it shows). */}
+      {route.view === 'tool' && <Tool key={model.detail.city.id} model={model} cities={cities} onCity={(id, query) => navigate(`${toolHref(id)}${query}`)} />}
       {route.view === 'method' && <MethodPage model={model} />}
       {route.view === 'story' && target && <Landing key={locale} cities={cities} model={model} hunt={{ target, found }} onHunt={setFound} />}
       {route.view === 'about' && <AboutPage model={model} cities={cities} />}

@@ -409,6 +409,18 @@ export function Tool({ model, cities, onCity }: ToolProps) {
     );
   }, [detail]);
 
+  // Another language keeps the map and what is open on it; the picked place is only named again, in that language.
+  const namedIn = useRef(locale);
+  useEffect(() => {
+    if (namedIn.current === locale) return;
+    namedIn.current = locale;
+    setPicked((current) => {
+      if (!current) return current;
+      const found = mapRef.current?.nameAt(current.point, districtAt(detail, current.point)) ?? null;
+      return { ...current, title: found?.name ?? t.unnamed, precision: found?.precision ?? PRECISION.none };
+    });
+  }, [locale]);
+
   useEffect(() => {
     // With the report open, Escape is the report's: it closes the report and leaves the place picked.
     if (reporting) return undefined;
