@@ -316,7 +316,7 @@ changes nothing; the material difference sits in sealing.
 Ranges over the 10 refits (5–95 %, parameters only): sealing [+1.85, +1.92], geometry [−0.84, −0.76], transpiration
 [−0.27, −0.27], shade [−0.26, −0.23], anthropogenic [+0.17, +0.20], albedo [+0.02, +0.03], water [−0.01, −0.01],
 storage [0, 0], Other [+0.49, +0.59], model gap [+0.57, +0.66]. Four group estimates (sealing, geometry,
-anthropogenic, albedo) and Other lie just outside their ranges: the fit on all cells sits on the rs_min bounds, where
+anthropogenic, albedo) and Other lie just outside their ranges, likely because the fit on all cells sits on the rs_min bounds, where
 the refits on resampled blocks do not all go. The ranges are kept as they are (not widened to the estimate) and the
 terms are flagged in `outsideRange`. Inputs (albedo, surface fractions, weather) are not resampled, so the ranges are
 too narrow.
