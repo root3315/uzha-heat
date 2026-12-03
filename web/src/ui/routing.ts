@@ -86,3 +86,18 @@ export function useRoute(): Route {
   }, []);
   return route;
 }
+
+/** The query string as the last navigation left it; a page rewriting its own address in place does not count. */
+export function useNavigatedSearch(): string {
+  const [search, setSearch] = useState(() => window.location.search);
+  useEffect(() => {
+    const onChange = () => setSearch(window.location.search);
+    window.addEventListener('popstate', onChange);
+    window.addEventListener(NAVIGATE, onChange);
+    return () => {
+      window.removeEventListener('popstate', onChange);
+      window.removeEventListener(NAVIGATE, onChange);
+    };
+  }, []);
+  return search;
+}

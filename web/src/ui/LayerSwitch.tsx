@@ -207,7 +207,10 @@ export function LayerKey({ layer, overlay, physics, hour, period, opacity, onOpa
           </ol>
         )
       )}
-      <p className="layer-key__note">{t.note[layer](hour)}</p>
+      <details className="layer-key__about">
+        <summary>{t.about}</summary>
+        <p className="layer-key__note">{t.note[layer](hour)}</p>
+      </details>
       <p className="layer-key__source" title={sourceLine(layer, physics, period, locale, formatNumber)}>
         {sourceLine(layer, physics, period, locale, formatNumber)}
       </p>

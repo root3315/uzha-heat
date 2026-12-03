@@ -1,5 +1,5 @@
-import { useEffect } from 'react';
-import { TOUR, tourHref, tourStep } from '../domain/tour';
+import { useEffect, useRef, type RefObject } from 'react';
+import { TOUR, TOUR_EXIT, tourHref, tourStep, type TourStop } from '../domain/tour';
 import { prefersReducedMotion } from './hooks';
 import { useLocale } from './locale';
 import { navigate, useRoute } from './routing';
@@ -22,9 +22,18 @@ function currentStep(): number | null {
 }
 /** How long to wait for a stop's element to appear after the page changed, ms. */
 const FOCUS_WAIT_MS = 8000;
+/** The card's distance from the bottom of the window, and a little air above it, px. */
+const CARD_GAP_PX = 30;
 
-/** Scroll the stop's element into view once it exists; maps and panels mount a moment after the route changes. */
-function useFocus(selector: string | undefined, step: number | null) {
+/**
+ * Scroll the stop's element into view once it exists; maps and panels mount a moment after the route changes. A block
+ * of the panel lands at the top (under the fixed bar, by its scroll-margin), so the card at the bottom covers nothing
+ * of it; a `<details>` the stop names is opened.
+ */
+function useFocus(stop: TourStop | null, step: number | null) {
+  const selector = stop?.focus;
+  const block = stop?.block ?? 'start';
+  const open = stop?.open ?? false;
   useEffect(() => {
     if (!selector || step === null) return undefined;
     const started = performance.now();
@@ -32,14 +41,37 @@ function useFocus(selector: string | undefined, step: number | null) {
     const look = () => {
       const element = document.querySelector<HTMLElement>(selector);
       if (element) {
-        element.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'nearest' });
+        if (open && element instanceof HTMLDetailsElement) element.open = true;
+        element.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block });
         element.classList.add('is-toured');
         window.setTimeout(() => element.classList.remove('is-toured'), 2400);
       } else if (performance.now() - started < FOCUS_WAIT_MS) frame = window.requestAnimationFrame(look);
     };
     frame = window.requestAnimationFrame(look);
     return () => window.cancelAnimationFrame(frame);
-  }, [selector, step]);
+  }, [selector, block, open, step]);
+}
+
+/**
+ * While the card is up the page knows it (`has-tour`) and its height (`--tour-h`): the map hint steps aside, and the
+ * pages leave room at their foot so the card never sits on what a stop shows.
+ */
+function useCardRoom(card: RefObject<HTMLElement | null>, active: boolean) {
+  useEffect(() => {
+    const root = document.documentElement;
+    const element = card.current;
+    if (!active || !element) return undefined;
+    root.classList.add('has-tour');
+    const measure = () => root.style.setProperty('--tour-h', `${Math.ceil(element.getBoundingClientRect().height) + CARD_GAP_PX}px`);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+      root.classList.remove('has-tour');
+      root.style.removeProperty('--tour-h');
+    };
+  }, [card, active]);
 }
 
 /** The card of the demo tour, on every page while `?tour=<n>` is in the address. */
@@ -49,7 +81,9 @@ export function Tour() {
   const t = TOUR_TEXTS[locale];
   const step = currentStep();
   const stop = step === null ? null : TOUR[step - 1];
-  useFocus(stop?.focus, step);
+  const cardRef = useRef<HTMLElement>(null);
+  useFocus(stop ?? null, step);
+  useCardRoom(cardRef, Boolean(stop));
 
   useEffect(() => {
     if (step === null) return undefined;
@@ -64,19 +98,19 @@ export function Tour() {
 
   if (step === null || !stop) return null;
   const words = t.stops[stop.id];
-  const end = () => {
+  const leave = (path: string) => {
     window.sessionStorage.removeItem(KEY);
-    navigate(`${BASE}${stop.path}`);
+    navigate(`${BASE}${path}`);
   };
   return (
-    <aside className="tour" aria-label={t.label} aria-live="polite">
+    <aside ref={cardRef} className="tour" aria-label={t.label} aria-live="polite">
       <p className="tour__count">
         {t.label} · {t.of(step, TOUR.length)}
       </p>
       <h2 className="tour__title">{words?.title}</h2>
       <p className="tour__say">{words?.say}</p>
       <div className="tour__buttons">
-        <button type="button" className="pill pill--small" onClick={end}>
+        <button type="button" className="pill pill--small" onClick={() => leave(stop.path)}>
           {t.end}
         </button>
         <span className="tour__nav">
@@ -90,8 +124,8 @@ export function Tour() {
               {t.next} →
             </button>
           ) : (
-            <button type="button" className="pill pill--small pill--ink" onClick={end}>
-              {t.end}
+            <button type="button" className="pill pill--small pill--ink" onClick={() => leave(TOUR_EXIT)}>
+              {t.openMap} →
             </button>
           )}
         </span>

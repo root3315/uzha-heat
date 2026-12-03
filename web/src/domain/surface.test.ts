@@ -153,6 +153,16 @@ describe('isothermGeometry', () => {
     expect(geometry.anchors.length).toBeGreaterThan(0);
     expect(geometry.anchors.every((a) => levels.thresholds.includes(a.t))).toBe(true);
   });
+
+  it('labels a line only where the fill is drawn, not where it runs on across a gap in the data', () => {
+    // A layer without values in a band of rows: the smoothed surface runs on through the gap, the map paints it as no data.
+    const gappy = utmCells(30, 20, (c, r) => (r >= 6 && r <= 13 ? Number.NaN : 36 + c * 0.6));
+    const gappyGrid = buildCellGrid(gappy.lon, gappy.lat, CELL);
+    const gappyField = buildField(gappyGrid, gappy.lst, { valuesOnly: true });
+    const labelled = isothermGeometry(gappyField, levels, { labelSpacingM: 300, minLabelledRingM: 500 });
+    expect(labelled.anchors.length).toBeGreaterThan(0);
+    expect(labelled.anchors.every((a) => Number.isFinite(fieldAt(gappyField, a.at[0] ?? 0, a.at[1] ?? 0)))).toBe(true);
+  });
 });
 
 describe('anchorIndices', () => {

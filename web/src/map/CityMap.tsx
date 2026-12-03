@@ -554,7 +554,10 @@ export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(
       if (contours) {
         const { unit } = LAYER_SPECS[contours.layer];
         const suffix = unit === 'celsius' || unit === 'kelvin' ? '°' : unit === 'watts' ? (locale === 'en' ? ' W/m²' : ' Вт/м²') : '';
-        labelLayerRef.current?.show(contours.anchors, suffix, contours.scale.digits);
+        // Only on the city's own cells, as the temperature's labels are: a label on the edge of the data names a line half off it.
+        const { source } = model;
+        const inCity = contours.anchors.filter((a) => source.cellAt(a.at as LonLat) >= 0 && source.inside(a.at as LonLat));
+        labelLayerRef.current?.show(inCity, suffix, contours.scale.digits);
       } else if (overlay) labelLayerRef.current?.show([], '');
       else labelLayerRef.current?.show(isothermAnchorsRef.current, '°');
     };

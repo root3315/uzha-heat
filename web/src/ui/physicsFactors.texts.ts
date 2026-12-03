@@ -7,6 +7,7 @@ const NBSP = ' ';
 export const PHYSICS_FACTOR_TEXTS = texts(
   {
     title: 'Why the city is hotter: physics',
+    bridge: 'The “lack of greenery” above and the sealed ground here are the same surfaces seen two ways: where the ground is sealed, nothing grows.',
     lead: (warm: string | null, warmBy: string, cool: string | null, coolBy: string) =>
       [warm && `Heats the most: ${warm.toLowerCase()}, ${warmBy}`, cool && `cools the most: ${cool.toLowerCase()}, ${coolBy}`].filter(Boolean).join('; ') + '.',
     intro: (city: string, observed: string) =>
@@ -43,6 +44,7 @@ export const PHYSICS_FACTOR_TEXTS = texts(
   },
   {
     title: 'Почему в городе жарче: физика',
+    bridge: '«Нехватка зелени» выше и запечатанная земля здесь — одни и те же поверхности с двух сторон: где земля запечатана, ничего не растёт.',
     lead: (warm, warmBy, cool, coolBy) =>
       [warm && `Сильнее всего греет ${warm.toLowerCase()}, ${warmBy}`, cool && `охлаждает ${cool.toLowerCase()}, ${coolBy}`].filter(Boolean).join('; ') + '.',
     intro: (city, observed) =>

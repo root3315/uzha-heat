@@ -139,6 +139,7 @@ export function PhysicsFactors({ cityId, cityName, titled = true }: { cityId: st
       <h2 id={titleId} className={titled ? 'factors__title' : 'visually-hidden'}>
         {t.title}
       </h2>
+      {titled && <p className="factors__bridge">{t.bridge}</p>}
       <p className="factors__lead">{t.lead(warm?.label ?? null, formatDegSigned(warm?.value ?? 0, 2), cool?.label ?? null, formatDegSigned(cool?.value ?? 0, 2))}</p>
       <p className="factors__intro">{t.intro(cityName, formatDegSigned(chart.observed, 2))}</p>
       <Chart chart={chart} expanded={expanded} />
