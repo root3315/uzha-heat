@@ -151,7 +151,7 @@ export function ProfileChart({ profile, levels, cityMean, features, width, heigh
           <rect
             key={run.d0}
             x={x(run.d0) - step / 2}
-            width={x(run.d1) - x(run.d0) + (run.d1 === profile.length ? step : 0)}
+            width={Math.max(0, x(run.d1) - x(run.d0) + (run.d1 === profile.length ? step : 0))}
             y={M.top}
             height={plotBottom - M.top}
             shapeRendering="crispEdges"

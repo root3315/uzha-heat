@@ -92,6 +92,8 @@ export function PlaceSearch({ detail, cities, basemapPlaces, onPlace, onCity }: 
   };
 
   const open = focused && options.length > 0;
+  // Say so as soon as a real word finds nothing, rather than closing the list without a word.
+  const note = message ?? (focused && query.trim().length >= 3 && !options.length ? t.nothing : null);
   return (
     <div className="find">
       <label className="visually-hidden" htmlFor={`${listId}-field`}>
@@ -138,9 +140,9 @@ export function PlaceSearch({ detail, cities, basemapPlaces, onPlace, onCity }: 
           ))}
         </ul>
       )}
-      {message && (
+      {note && (
         <p className="find__message" role="status">
-          {message}
+          {note}
         </p>
       )}
     </div>

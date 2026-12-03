@@ -191,9 +191,7 @@ export function Report({ model, cities, transect: current, place, onClose }: Rep
   const rangeText = (r: Range) => (
     <>
       {formatDegSigned(r.mid, 2)}
-      <span className="rp-table__note">
-        {formatDegSigned(r.low, 2)} … {formatDegSigned(r.high, 2)}
-      </span>
+      <span className="rp-table__note">{t.rangeNote(formatDegSigned(r.low, 1), formatDegSigned(r.high, 1))}</span>
     </>
   );
   const [sectionRef, screenWidth] = useWidth<HTMLDivElement>(SHEET_W);
@@ -429,7 +427,7 @@ export function Report({ model, cities, transect: current, place, onClose }: Rep
         {cityPhysics && cityPhysics.scenarios.length > 0 && (
           <Part n={++n} title={t.parts.scenarios}>
             <p className="rp-note rp-note--lead">{t.scenariosLead(cityPhysics.interval?.[0] ?? 5, cityPhysics.interval?.[1] ?? 95, cityPhysics.replicates ?? 0)}</p>
-            <table className="rp-table">
+            <table className="rp-table rp-table--scenarios">
               <thead>
                 <tr>
                   <th scope="col">{t.scenarioHead.measure}</th>

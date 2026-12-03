@@ -66,6 +66,13 @@ export const LAYER_SPECS: Readonly<Record<MapLayer, LayerSpec>> = {
   albedo: physics('form', 'derived', 'ratio', 'albedo', 'reversed'),
 };
 
+/**
+ * Layers that are not temperatures (W/m², shares) are drawn in ink, light to dark: colour on this site means degrees.
+ * The alpha of each class, low to high.
+ */
+export const INK_ALPHA = [0.06, 0.12, 0.2, 0.3, 0.42, 0.56, 0.7] as const;
+export const isInkLayer = (layer: MapLayer): boolean => LAYER_SPECS[layer].unit === 'watts' || LAYER_SPECS[layer].unit === 'ratio';
+
 export const isFluxLayer = (layer: MapLayer): layer is FluxLayer => LAYER_SPECS[layer].source === 'energy';
 /** Drawn from the whole-city physics solve: its outputs, and the urban form read from its inputs on the way. */
 export const isPhysicsLayer = (layer: MapLayer): boolean => LAYER_SPECS[layer].field !== undefined;

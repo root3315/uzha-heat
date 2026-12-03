@@ -15,7 +15,7 @@ function DivergingBar({ value, scale, fill, label }: { value: number; scale: num
   return (
     <svg className="factors__bar" width="100%" height={BAR_HEIGHT + 2} role="img" aria-label={label}>
       <line className="factors__axis" x1="50%" x2="50%" y1="0" y2={BAR_HEIGHT + 2} />
-      {width > 0 && <rect className="factors__fill" x={`${x * 100}%`} y="1" height={BAR_HEIGHT} width={`${width * 100}%`} style={{ fill }} />}
+      {width > 0 && <rect className="factors__fill" x={`${x * 100}%`} y="1" height={BAR_HEIGHT} width={`max(2px, ${width * 100}%)`} style={{ fill }} />}
     </svg>
   );
 }
@@ -39,7 +39,7 @@ function Row({ label, value, scale, fill, swatch, note, total }: { label: string
   );
 }
 
-function Chart({ chart }: { chart: FactorChart }) {
+function Chart({ chart, expanded }: { chart: FactorChart; expanded: boolean }) {
   const locale = useLocale();
   const t = PHYSICS_FACTOR_TEXTS[locale];
   const fill = usePatternFill();
@@ -49,7 +49,8 @@ function Chart({ chart }: { chart: FactorChart }) {
     <>
       <p className="factors__axis-key" aria-hidden="true">
         <span>{t.axisCools}</span>
-        <span>{t.axisWarms}</span>
+        <span>0</span>
+        <span className="factors__axis-warm">{t.axisWarms}</span>
       </p>
       <ul className="factors__list">
         {chart.bars.map((bar) => (
@@ -64,10 +65,10 @@ function Chart({ chart }: { chart: FactorChart }) {
           />
         ))}
         <Row label={t.factors} value={chart.factors} scale={chart.scale} fill="var(--ink)" total />
-        <Row label={t.other} value={chart.other} scale={chart.scale} fill="var(--line)" swatch={<HatchSwatch solid="var(--line)" />} />
+        <Row label={t.other} value={chart.other} scale={chart.scale} fill="var(--line)" />
         <Row label={t.observed} value={chart.observed} scale={chart.scale} fill="var(--ink)" total />
       </ul>
-      <details className="factors__other">
+      <details className="factors__other" open={expanded}>
         <summary>{t.otherOpen}</summary>
         <p>{t.otherSum(deg(chart.observed), deg(chart.factors), deg(chart.other))}</p>
         <ul>
@@ -112,6 +113,8 @@ function Checks({ physics }: { physics: CityPhysics }) {
 
 /** The city's heat island split by physical factor, or why there is no physics for this city. */
 export function PhysicsFactors({ cityId, cityName, titled = true }: { cityId: string; cityName: string; titled?: boolean }) {
+  // In the report the block has no title of its own and nothing is folded: paper has no buttons.
+  const expanded = !titled;
   const titleId = useId();
   const locale = useLocale();
   const t = PHYSICS_FACTOR_TEXTS[locale];
@@ -138,7 +141,7 @@ export function PhysicsFactors({ cityId, cityName, titled = true }: { cityId: st
       </h2>
       <p className="factors__lead">{t.lead(warm?.label ?? null, formatDegSigned(warm?.value ?? 0, 2), cool?.label ?? null, formatDegSigned(cool?.value ?? 0, 2))}</p>
       <p className="factors__intro">{t.intro(cityName, formatDegSigned(chart.observed, 2))}</p>
-      <Chart chart={chart} />
+      <Chart chart={chart} expanded={expanded} />
       <h3 className="factors__subtitle">{t.missingTitle}</h3>
       <ul className="factors__missing">
         {t.missing.map((item) => (

@@ -55,7 +55,7 @@ function Part({ id, title, children }: { id: SectionId; title: string; children:
 
 function Facts({ facts }: { facts: readonly SourcedFact[] }) {
   return (
-    <dl className="method__factors about__prose">
+    <dl className="method__factors about__prose about__facts">
       {facts.map((fact) => (
         <div key={fact.url + fact.figure}>
           <dt>{fact.figure}</dt>

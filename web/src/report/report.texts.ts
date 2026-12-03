@@ -67,7 +67,9 @@ export const REPORT_TEXTS = texts(
     scenariosLead: (low: number, high: number, replicates: number) =>
       `Each measure applied to every suitable surface inside the city line at once, same weather, the model run again (theory Eq. 54–56). ` +
       `Change on the treated surfaces and over the whole city; under each, ${low}–${high}% of the spread over ${replicates} refits of the parameters. ` +
-      'The ranges cover the parameters only, not the inputs, so they are too narrow.',
+      'The ranges cover the parameters only, not the inputs, so they are too narrow. The estimate sits at the strong end of its range: three fitted ' +
+      'parameters rest on their literature bounds, and the refits on resampled blocks cool a little less.',
+    rangeNote: (low: string, high: string) => `${low} to ${high}`,
     scenarioHead: { measure: 'Measure', treated: 'Treated surfaces', whole: 'Whole city', area: 'Area treated' },
     equations:
       'Equations by the theory notes: SUHI Eq. 1–3; energy balance and solver Eq. 4–6; radiation Eq. 7–20; sensible and latent heat Eq. 22–29; ' +
@@ -163,7 +165,9 @@ export const REPORT_TEXTS = texts(
     scenariosLead: (low, high, replicates) =>
       `Каждая мера на всех подходящих поверхностях в черте города сразу, при той же погоде, модель пересчитана (теория, ур. 54–56). ` +
       `Изменение на обработанных поверхностях и по всему городу; под каждым ${low}–${high} % разброса по ${replicates} переподгонкам параметров. ` +
-      'Диапазоны учитывают только параметры, не входные данные, поэтому они слишком узкие.',
+      'Диапазоны учитывают только параметры, не входные данные, поэтому они слишком узкие. Оценка лежит на сильном краю диапазона: три подогнанных ' +
+      'параметра упираются в литературные границы, и переподгонки на перевыбранных блоках охлаждают чуть меньше.',
+    rangeNote: (low, high) => `от ${low} до ${high}`,
     scenarioHead: { measure: 'Мера', treated: 'Обработанные поверхности', whole: 'Весь город', area: 'Доля площади' },
     equations:
       'Уравнения по теоретическим заметкам: остров тепла ур. 1–3; энергобаланс и решатель ур. 4–6; радиация ур. 7–20; явное и скрытое тепло ур. 22–29; ' +

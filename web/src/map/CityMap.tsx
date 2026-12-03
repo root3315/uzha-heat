@@ -24,7 +24,7 @@ import { patternImage } from '../ui/patterns';
 import type { FacilityType } from '../data/contract';
 import type { GroundImage, LandCover } from '../data/landcover';
 import { classOf, type LabelAnchor } from '../domain/isotherms';
-import { LAYER_SPECS, type MapOverlay } from '../domain/layers';
+import { INK_ALPHA, isInkLayer, LAYER_SPECS, type MapOverlay } from '../domain/layers';
 import { facilityImage, facilityImageId } from './facilityImages';
 import { buildingsUrl } from './buildingsData';
 import { followView, hasBuildingsFile } from './fileBuildings';
@@ -34,7 +34,7 @@ import { MAP_TEXTS, type MapTexts } from './map.texts';
 import { formatLonLat } from '../domain/findPlace';
 import type { NamedPoint } from '../domain/placeName';
 import { namedPoints, nameFromBasemap, siteFromBasemap } from './placeNames';
-import { BUILDINGS_MIN_ZOOM, GROUND_HEAT, LAYER, MAP_LINES, SOURCE, bandOpacity, buildStyle, GROUND_NO_DATA, isolinePaint, stepOpacity, type Ground } from './style';
+import { BUILDINGS_MIN_ZOOM, GROUND_HEAT, LAYER, MAP_LINES, SOURCE, bandOpacity, buildStyle, GROUND_NO_DATA, inkColor, isolinePaint, stepColor, stepOpacity, type Ground } from './style';
 import { readTokens, type MapTokens } from './tokens';
 
 export type MapMode = 'temperature' | 'causes';
@@ -481,10 +481,13 @@ export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(
       show(LAYER.overlayGaps, contours !== null);
       show(LAYER.transect, view.transect);
       show(LAYER.transectCasing, view.transect);
-      // Flux lines carry bare numbers, the legend gives the unit; the night pixels need no lines to read.
+      const tokens = tokensRef.current;
+      if (contours && tokens) map.setPaintProperty(LAYER.overlayBands, 'fill-color', isInkLayer(contours.layer) ? inkColor(tokens, INK_ALPHA) : stepColor(tokens));
+      // Lines of a temperature carry degrees, of a flux its unit, so they are never read as isotherms; shares stay bare.
       if (contours) {
         const { unit } = LAYER_SPECS[contours.layer];
-        labelLayerRef.current?.show(contours.anchors, unit === 'celsius' || unit === 'kelvin' ? '°' : '', contours.scale.digits);
+        const suffix = unit === 'celsius' || unit === 'kelvin' ? '°' : unit === 'watts' ? (locale === 'en' ? ' W/m²' : ' Вт/м²') : '';
+        labelLayerRef.current?.show(contours.anchors, suffix, contours.scale.digits);
       } else if (overlay) labelLayerRef.current?.show([], '');
       else labelLayerRef.current?.show(isothermAnchorsRef.current, '°');
     };
@@ -496,7 +499,7 @@ export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(
     return () => {
       map.off('load', apply);
     };
-  }, [view.isolines, view.transect, model, overlay]);
+  }, [view.isolines, view.transect, model, overlay, locale]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -590,7 +593,8 @@ export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(
       const tokens = tokensRef.current;
       if (tokens) {
         const overlayScale = (ground === 'satellite' ? GROUND_HEAT.satellite : 1) * overlayOpacity;
-        map.setPaintProperty(LAYER.overlayBands, 'fill-opacity', stepOpacity(tokens, overlayScale));
+        const ink = latest.current.overlay && isInkLayer(latest.current.overlay.layer);
+        map.setPaintProperty(LAYER.overlayBands, 'fill-opacity', ink ? overlayScale : stepOpacity(tokens, overlayScale));
         map.setPaintProperty(LAYER.night, 'fill-opacity', stepOpacity(tokens, overlayScale));
       }
     };
@@ -599,7 +603,7 @@ export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(
     return () => {
       map.off('load', apply);
     };
-  }, [ground, cover, photo, model, overlayOpacity]);
+  }, [ground, cover, photo, model, overlayOpacity, overlay]);
 
   useEffect(() => {
     const map = mapRef.current;

@@ -10,8 +10,8 @@ export const PHYSICS_FACTOR_TEXTS = texts(
     lead: (warm: string | null, warmBy: string, cool: string | null, coolBy: string) =>
       [warm && `Heats the most: ${warm.toLowerCase()}, ${warmBy}`, cool && `cools the most: ${cool.toLowerCase()}, ${coolBy}`].filter(Boolean).join('; ') + '.',
     intro: (city: string, observed: string) =>
-      `The surface inside ${city} is ${observed} warmer than the ring around it (Landsat at about 11:00; area means, which add up exactly, while the headline uses medians). ` +
-      'The energy-balance model splits that by physical factor:',
+      `The physics works with averages, so here the surface inside ${city} is ${observed} warmer than the ring around it; the figure at the top is a median. ` +
+      'The energy-balance model splits this by physical factor (Landsat, about 11:00):',
     axisCools: '← cools',
     axisWarms: 'warms →',
     sign: `Each bar: surface temperature as it is minus with that factor set to the ring's value, averaged over every order (Shapley). Positive${NBSP}=${NBSP}warms.`,
@@ -46,8 +46,8 @@ export const PHYSICS_FACTOR_TEXTS = texts(
     lead: (warm, warmBy, cool, coolBy) =>
       [warm && `Сильнее всего греет ${warm.toLowerCase()}, ${warmBy}`, cool && `охлаждает ${cool.toLowerCase()}, ${coolBy}`].filter(Boolean).join('; ') + '.',
     intro: (city, observed) =>
-      `Поверхность в черте ${genitive(city)} на ${observed} теплее кольца вокруг (Landsat около 11:00; средние по площади — они складываются точно, а в заголовке медианы). ` +
-      'Модель энергобаланса делит это по физическим факторам:',
+      `Физика считает по средним, поэтому здесь поверхность в черте ${genitive(city)} на ${observed} теплее кольца; цифра вверху — медиана. ` +
+      'Модель энергобаланса делит эту разницу по физическим факторам (Landsat, около 11:00):',
     axisCools: '← охлаждает',
     axisWarms: 'греет →',
     sign: `Каждый столбик: температура поверхности как есть минус с этим фактором, выставленным как в кольце, в среднем по всем порядкам (Шепли). Плюс${NBSP}=${NBSP}греет.`,
