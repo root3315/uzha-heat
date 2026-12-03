@@ -20,6 +20,11 @@ import { readTokens } from '../map/tokens';
 import { useAsync, useWidth } from '../ui/hooks';
 import { CityPhoto } from '../ui/CityPhoto';
 import { EnergyBlock, EnergySummary } from '../ui/Energy';
+import { DataStatus } from '../ui/DataStatus';
+import { PhysicsFactors } from '../ui/PhysicsFactors';
+import { loadPhysics } from '../data/load';
+import type { Range } from '../data/physics';
+import { assumptionTexts, orderedScenarios, scenarioLabel } from '../domain/physics';
 import { CauseIcon, FacilityIcon } from '../ui/icons';
 import { useFormats, useLocale, useTexts } from '../ui/locale';
 import { cityModel } from '../ui/models';
@@ -181,6 +186,16 @@ export function Report({ model, cities, transect: current, place, onClose }: Rep
   const { detail } = model;
   const { stats, features } = detail;
   const name = cityName(detail.city, locale);
+  const physics = useAsync(loadPhysics, []);
+  const cityPhysics = physics.status === 'ready' ? physics.data[detail.city.id] : undefined;
+  const rangeText = (r: Range) => (
+    <>
+      {formatDegSigned(r.mid, 2)}
+      <span className="rp-table__note">
+        {formatDegSigned(r.low, 2)} … {formatDegSigned(r.high, 2)}
+      </span>
+    </>
+  );
   const [sectionRef, screenWidth] = useWidth<HTMLDivElement>(SHEET_W);
   const printing = usePrinting();
   const width = printing ? SHEET_W : screenWidth;
@@ -407,6 +422,39 @@ export function Report({ model, cities, transect: current, place, onClose }: Rep
           </Part>
         )}
 
+        <Part n={++n} title={t.parts.factors}>
+          <PhysicsFactors cityId={detail.city.id} cityName={name} titled={false} />
+        </Part>
+
+        {cityPhysics && cityPhysics.scenarios.length > 0 && (
+          <Part n={++n} title={t.parts.scenarios}>
+            <p className="rp-note rp-note--lead">{t.scenariosLead(cityPhysics.interval?.[0] ?? 5, cityPhysics.interval?.[1] ?? 95, cityPhysics.replicates ?? 0)}</p>
+            <table className="rp-table">
+              <thead>
+                <tr>
+                  <th scope="col">{t.scenarioHead.measure}</th>
+                  <th scope="col">{t.scenarioHead.treated}</th>
+                  <th scope="col">{t.scenarioHead.whole}</th>
+                  <th scope="col">{t.scenarioHead.area}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {orderedScenarios(cityPhysics.scenarios).map((scenario) => (
+                  <tr key={scenario.id}>
+                    <th scope="row">
+                      {scenarioLabel(scenario.id, locale)}
+                      <span className="rp-table__note">{assumptionTexts(scenario, locale).join(' ')}</span>
+                    </th>
+                    <td className="num">{scenario.treated ? rangeText(scenario.treated) : '—'}</td>
+                    <td className="num">{rangeText(scenario.whole)}</td>
+                    <td className="num">{scenario.areaShare === null ? '—' : formatPercent(scenario.areaShare)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Part>
+        )}
+
         {measures.length > 0 && (
           <Part n={++n} title={t.parts.measures}>
             <p className="rp-note rp-note--lead">
@@ -509,6 +557,10 @@ export function Report({ model, cities, transect: current, place, onClose }: Rep
           </Part>
         )}
 
+        <Part n={++n} title={t.parts.quality}>
+          <DataStatus model={model} open />
+        </Part>
+
         <Part n={++n} title={t.parts.method}>
           <p className="rp-text">
             {t.method(name, formatNumber(detail.grid.count, 0), detail.grid.cellSizeM, detail.period.lstScenes, detail.model.type, features.length)}
@@ -519,6 +571,7 @@ export function Report({ model, cities, transect: current, place, onClose }: Rep
             ))}
             {detail.population && <li>{t.popLimit(populationCaveat(detail.population.year, locale))}</li>}
           </ul>
+          <p className="rp-text">{t.equations}</p>
           <p className="rp-sources">
             {sourcesLine(detail, locale)}
             {t.basemap}

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { loadPhysics } from '../data/load';
 import type { CityPhysics } from '../data/physics';
 import { barSpan, factorChart, NEGLIGIBLE_K, residuals, strongest, type FactorChart } from '../domain/physicsFactors';
@@ -111,7 +111,8 @@ function Checks({ physics }: { physics: CityPhysics }) {
 }
 
 /** The city's heat island split by physical factor, or why there is no physics for this city. */
-export function PhysicsFactors({ cityId, cityName }: { cityId: string; cityName: string }) {
+export function PhysicsFactors({ cityId, cityName, titled = true }: { cityId: string; cityName: string; titled?: boolean }) {
+  const titleId = useId();
   const locale = useLocale();
   const t = PHYSICS_FACTOR_TEXTS[locale];
   const { formatDegSigned } = useFormats();
@@ -121,8 +122,8 @@ export function PhysicsFactors({ cityId, cityName }: { cityId: string; cityName:
   const chart = physics ? factorChart(physics.budget, locale) : null;
   if (!physics || !chart) {
     return (
-      <section className="factors" aria-labelledby="factors-title">
-        <h2 id="factors-title" className="factors__title">
+      <section className="factors" aria-labelledby={titleId}>
+        <h2 id={titleId} className={titled ? 'factors__title' : 'visually-hidden'}>
           {t.title}
         </h2>
         <p className="factors__note">{t.noPhysics(cityName)}</p>
@@ -131,8 +132,8 @@ export function PhysicsFactors({ cityId, cityName }: { cityId: string; cityName:
   }
   const { warm, cool } = strongest(chart.bars);
   return (
-    <section className="factors" aria-labelledby="factors-title">
-      <h2 id="factors-title" className="factors__title">
+    <section className="factors" aria-labelledby={titleId}>
+      <h2 id={titleId} className={titled ? 'factors__title' : 'visually-hidden'}>
         {t.title}
       </h2>
       <p className="factors__lead">{t.lead(warm?.label ?? null, formatDegSigned(warm?.value ?? 0, 2), cool?.label ?? null, formatDegSigned(cool?.value ?? 0, 2))}</p>
