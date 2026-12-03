@@ -70,14 +70,12 @@ export function Tool({ model, cities, onCity }: ToolProps) {
   const [pickCount, setPickCount] = useState(0);
   // The planting places stay on the map while the reader opens them one by one from the list.
   const [planMarks, setPlanMarks] = useState<MapMark[] | null>(null);
-  // On a wide screen the list starts open, so the answer is on the map at once; a reader who closes it keeps it closed.
-  const [planClosed, setPlanClosed] = useState(false);
+  // The list starts closed: its numbered marks cover the heat map, so they appear only when the reader asks for them.
+  const [planClosed, setPlanClosed] = useState(true);
   const { width } = useViewport();
   const narrow = width <= NARROW_PX; // the same edge as the CSS `max-width: 860px`
-  // A plan the reader opens is framed, so its five marks stand apart instead of piling up at the city's zoom; the one a
-  // wide screen opens by itself leaves the whole city in view.
-  const planFrame = useRef({ shown: false, readerOpened: narrow });
-  planFrame.current.readerOpened ||= narrow;
+  // A plan the reader opens is framed, so its five marks stand apart instead of piling up at the city's zoom.
+  const planFrame = useRef({ shown: false, readerOpened: true });
   const showPlan = useCallback((marks: MapMark[] | null) => {
     const opened = marks !== null && !planFrame.current.shown;
     planFrame.current.shown = marks !== null;
