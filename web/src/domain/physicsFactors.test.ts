@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PhysicsBudget } from '../data/physics';
-import { barSpan, factorChart, strongest } from './physicsFactors';
+import { anyOutside, barSpan, factorChart, strongest, whiskerSpan } from './physicsFactors';
 
 const budget: PhysicsBudget = {
   observed: 1.323,
@@ -48,6 +48,51 @@ describe('factorChart', () => {
   it('has nothing to draw without groups', () => {
     expect(factorChart(null, 'en')).toBeNull();
     expect(factorChart({ ...budget, groups: [] }, 'en')).toBeNull();
+  });
+});
+
+describe('ranges', () => {
+  const ranged: PhysicsBudget = {
+    ...budget,
+    groups: [{ id: 'sealing', contribution: 1.971, range: [1.8, 2.4] }, ...budget.groups.slice(2)],
+    otherRange: [-0.1, 0.5],
+  };
+
+  it('carries the range of each group to its bar, and that of Other to the chart', () => {
+    const chart = factorChart(ranged, 'en');
+    expect(chart?.bars.find((bar) => bar.id === 'sealing')?.range).toEqual([1.8, 2.4]);
+    expect(chart?.bars.find((bar) => bar.id === 'geometry')?.range).toBeNull();
+    expect(chart?.otherRange).toEqual([-0.1, 0.5]);
+    expect(factorChart(budget, 'en')?.otherRange).toBeNull();
+  });
+
+  it('drops the range of Other once a group is moved into it, and keeps the whiskers of the bars', () => {
+    const chart = factorChart(ranged, 'en', new Set(['geometry']));
+    expect(chart?.otherRange).toBeNull();
+    expect(chart?.other).toBeCloseTo(0.159 - 0.839, 6);
+    expect(chart?.bars.find((bar) => bar.id === 'sealing')?.range).toEqual([1.8, 2.4]);
+    expect(chart?.scale).toBeCloseTo(2.4 * 1.1, 6);
+  });
+
+  it('widens the axis to the longest whisker', () => {
+    expect(factorChart(ranged, 'en')?.scale).toBeCloseTo(2.4 * 1.1, 6);
+  });
+
+  it('tells when an estimate lies outside its range', () => {
+    expect(anyOutside([{ value: 1, range: [0.5, 1.5] }, { value: 0, range: null }])).toBe(false);
+    expect(anyOutside([{ value: 0.032, range: [0.05, 0.08] }])).toBe(true);
+  });
+});
+
+describe('whiskerSpan', () => {
+  it('places the ends on the same axis as the bars', () => {
+    expect(whiskerSpan([-1, 1], 2)).toEqual({ x1: 0.25, x2: 0.75 });
+    const { x } = barSpan(-1, 2);
+    expect(whiskerSpan([-1, 0], 2).x1).toBe(x);
+  });
+
+  it('keeps the ends on the chart', () => {
+    expect(whiskerSpan([-5, 5], 2)).toEqual({ x1: 0, x2: 1 });
   });
 });
 

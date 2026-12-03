@@ -1,4 +1,4 @@
-import type { CityPhysics, PhysicsBudget } from '../data/physics';
+import type { CityPhysics, PhysicsBudget, Spread } from '../data/physics';
 import type { Locale } from '../i18n/locale';
 import { physicsGroupLabel } from './physics';
 
@@ -28,6 +28,8 @@ export interface FactorBar {
   hatch: string;
   /** °C; positive warms the city against the ring. */
   value: number;
+  /** Spread over the parameter refits, drawn as a whisker; absent in a file without it. */
+  range?: Spread | null;
 }
 
 export interface FactorChart {
@@ -40,6 +42,8 @@ export interface FactorChart {
   factors: number;
   /** Observed minus the groups drawn: the budget's own remainder plus the groups left out. */
   other: number;
+  /** Other's spread over the refits; null without one, or when groups were moved into Other. */
+  otherRange: Spread | null;
   observed: number;
   /** Observed minus modelled contrast, part of Other; null when the file does not split Other. */
   modelGap: number | null;
@@ -62,20 +66,31 @@ export function factorChart(budget: PhysicsBudget | null, locale: Locale, exclud
   if (!budget || budget.groups.length === 0) return null;
   const all = [...budget.groups]
     .sort((a, b) => Math.abs(b.contribution) - Math.abs(a.contribution))
-    .map((group) => ({ id: group.id, label: physicsGroupLabel(group.id, locale), hatch: GROUP_HATCH[group.id] ?? group.id, value: group.contribution }));
+    .map((group) => ({
+      id: group.id,
+      label: physicsGroupLabel(group.id, locale),
+      hatch: GROUP_HATCH[group.id] ?? group.id,
+      value: group.contribution,
+      range: group.range ?? null,
+    }));
   const bars = all.filter((bar) => !excluded.has(bar.id));
   const left = all.filter((bar) => excluded.has(bar.id));
   const sum = (list: readonly FactorBar[]) => list.reduce((total, bar) => total + bar.value, 0);
   const factors = sum(bars);
   const leftSum = sum(left);
   const other = budget.other + leftSum;
-  const extent = Math.max(...bars.map((bar) => Math.abs(bar.value)), Math.abs(other), Math.abs(budget.observed), Math.abs(factors));
+  // Other's range is that of the budget as written. With groups moved into it, it no longer holds (their ranges do not
+  // add up): Other then gets no whisker, rather than a widened one.
+  const otherRange = left.length === 0 ? (budget.otherRange ?? null) : null;
+  const whiskerEnds = [...bars.flatMap((bar) => bar.range ?? []), ...(otherRange ?? [])].map(Math.abs);
+  const extent = Math.max(...bars.map((bar) => Math.abs(bar.value)), Math.abs(other), Math.abs(budget.observed), Math.abs(factors), ...whiskerEnds);
   return {
     bars,
     left,
     leftSum,
     factors,
     other,
+    otherRange,
     observed: budget.observed,
     modelGap: budget.modelGap,
     referenceState: budget.referenceState,
@@ -87,6 +102,17 @@ export function factorChart(budget: PhysicsBudget | null, locale: Locale, exclud
 export function barSpan(value: number, scale: number): { x: number; width: number } {
   const half = Math.min(1, Math.abs(value) / scale) / 2;
   return value >= 0 ? { x: 0.5, width: half } : { x: 0.5 - half, width: half };
+}
+
+/** Where a range's whisker starts and ends, as shares of the chart's width, the axis in the middle; kept on the chart. */
+export function whiskerSpan(range: Spread, scale: number): { x1: number; x2: number } {
+  const at = (value: number) => Math.min(1, Math.max(0, 0.5 + value / scale / 2));
+  return { x1: at(range[0]), x2: at(range[1]) };
+}
+
+/** True when some bar's estimate lies outside its own range: the final fit sits where no refit went. */
+export function anyOutside(bars: readonly { value: number; range?: Spread | null }[]): boolean {
+  return bars.some((bar) => bar.range != null && (bar.value < bar.range[0] || bar.value > bar.range[1]));
 }
 
 /** The group that warms the most and the one that cools the most, for the line over the chart. */

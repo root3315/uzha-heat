@@ -41,6 +41,11 @@ export const PHYSICS_FACTOR_TEXTS = texts(
     noPhysics: (city: string) =>
       `The physics model is published for Tashkent only: for ${city} it has not been fitted, or did not reach R²${NBSP}0.4 on held-out blocks. The causes above come from the statistical model.`,
     estimate: 'Model-attributed contributions, not measurements.',
+    range: (low: string, high: string) => `range ${low} to ${high}`,
+    rangeNote: (refits: number, low: number, high: number) =>
+      `Whiskers: ${low}–${high}${NBSP}% over ${refits} refits of the parameters on resampled 2${NBSP}km blocks. Input uncertainty (albedo, surface fractions, weather) is not sampled, so they are too narrow.`,
+    rangeOutside: 'An estimate outside its whisker: the fit on all cells landed where no refit did.',
+    rangeOtherDropped: 'Other has no whisker while factors are left out: its range was computed without them.',
   },
   {
     title: 'Почему в городе жарче: физика',
@@ -78,5 +83,10 @@ export const PHYSICS_FACTOR_TEXTS = texts(
     noPhysics: (city) =>
       `Физическая модель опубликована только для Ташкента: для ${genitive(city)} она не подгонялась или не дала R²${NBSP}0,4 на отложенных блоках. Причины выше — по статистической модели.`,
     estimate: 'Вклады, приписанные моделью, а не измерения.',
+    range: (low, high) => `разброс от ${low} до ${high}`,
+    rangeNote: (refits, low, high) =>
+      `Усы: ${low}–${high}${NBSP}% по ${refits} переподгонкам параметров на перевыбранных блоках 2${NBSP}км. Неопределённость входных данных (альбедо, доли поверхностей, погода) не учтена, поэтому усы слишком узкие.`,
+    rangeOutside: 'Оценка вне своего уса: подгонка по всем участкам попала туда, куда не попала ни одна переподгонка.',
+    rangeOtherDropped: 'У «Прочего» нет уса, пока часть факторов исключена: его разброс считался без них.',
   },
 );

@@ -76,6 +76,44 @@ def test_shapley_budget_adds_up_and_respects_efficiency():
     assert budget["efficiencyK"] < 1e-6
 
 
+def _budget(contributions, other, model_gap, efficiency=1e-15):
+    return {"observed": 1.0, "groups": [{"id": g, "contribution": v} for g, v in zip(("a", "b"), contributions)],
+            "other": other, "modelGap": model_gap, "efficiencyK": efficiency}
+
+
+def test_budget_ranges_take_percentiles_of_the_refits_and_keep_the_estimate():
+    final = _budget([0.5, -0.2], 0.7, 0.4)
+    refits = [_budget([0.4 + 0.02 * k, -0.3 + 0.01 * k], 0.6 + 0.01 * k, 0.3, efficiency=k * 1e-9) for k in range(11)]
+    out = seb_check.budget_ranges(final, refits, interval=(5, 95))
+    a, b = out["groups"]
+    assert a["contribution"] == 0.5 and out["other"] == 0.7  # point values from the final fit
+    assert a["range"] == [pytest.approx(0.41), pytest.approx(0.59)]  # linear percentiles of 0.40 … 0.60
+    assert b["range"] == [pytest.approx(-0.295), pytest.approx(-0.205)]
+    assert out["otherRange"] == [pytest.approx(0.605), pytest.approx(0.695)]
+    assert out["modelGapRange"] == [0.3, 0.3]
+    assert out["rangeReplicates"] == 11 and out["refitEfficiencyK"] == pytest.approx(1e-8)
+    assert "range" not in final["groups"][0]  # the input is not changed
+
+
+def test_budget_ranges_are_not_widened_to_take_in_the_estimate():
+    final = _budget([0.5, -0.2], 0.7, 0.4)
+    refits = [_budget([0.4, -0.22 + 0.01 * k], 0.71, 0.4) for k in range(5)]
+    out = seb_check.budget_ranges(final, refits)
+    a, b = out["groups"]
+    assert a["range"] == [0.4, 0.4] and a["note"] == "outside range"
+    assert "note" not in b and b["range"][0] <= b["contribution"] <= b["range"][1]
+    assert out["otherRange"] == [0.71, 0.71]
+    assert out["outsideRange"] == ["a", "other"]
+
+
+def test_budget_ranges_skip_terms_no_refit_could_estimate():
+    final = _budget([0.5, -0.2], 0.7, 0.4)
+    refits = [_budget([float("nan"), -0.2], 0.7, 0.4) for _ in range(3)]
+    out = seb_check.budget_ranges(final, refits)
+    assert "range" not in out["groups"][0] and out["groups"][1]["range"] == [-0.2, -0.2]
+    assert out["outsideRange"] == []
+
+
 def test_scenario_changes_cool_and_report_their_assumptions():
     inputs, forcing, *_ = _city(n=40)
     changes = seb_check.scenario_changes(inputs, forcing, Params())
@@ -102,6 +140,10 @@ def test_analyse_writes_the_contract_and_reuses_its_cache(tmp_path, monkeypatch)
         lo, mid, hi = scenario["wholeDT"]
         assert lo <= mid <= hi
         assert scenario["settings"] and scenario["assumptions"]
+    budget = result["budget"]
+    assert budget["rangeReplicates"] == 2 and budget["refitEfficiencyK"] < 1e-6
+    assert all(len(group["range"]) == 2 for group in budget["groups"])
+    assert budget["otherRange"][0] <= budget["otherRange"][1]
     json.dumps(result, allow_nan=False)
 
     def no_refit(*args, **kwargs):
@@ -110,6 +152,7 @@ def test_analyse_writes_the_contract_and_reuses_its_cache(tmp_path, monkeypatch)
     monkeypatch.setattr(calibrate, "cross_validate_hybrid", no_refit)
     monkeypatch.setattr(calibrate, "fit", no_refit)
     monkeypatch.setattr(seb_check, "scenario_changes", no_refit)
+    monkeypatch.setattr(seb_check, "shapley_budget", no_refit)
     assert seb_check.analyse(*city, cache=cache, replicates=2, shapley_sample=15, folds=3) == result
 
 

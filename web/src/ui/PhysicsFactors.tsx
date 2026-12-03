@@ -1,7 +1,7 @@
 import { useId, type ReactNode } from 'react';
 import { loadPhysics } from '../data/load';
-import type { CityPhysics } from '../data/physics';
-import { barSpan, factorChart, NEGLIGIBLE_K, residuals, strongest, type FactorChart } from '../domain/physicsFactors';
+import type { CityPhysics, Spread } from '../data/physics';
+import { anyOutside, barSpan, factorChart, NEGLIGIBLE_K, residuals, strongest, whiskerSpan, type FactorChart } from '../domain/physicsFactors';
 import { useAsync } from './hooks';
 import { useFormats, useLocale } from './locale';
 import { directionOf, HatchSwatch, usePatternFill } from './patterns';
@@ -12,20 +12,39 @@ import { GroupToggles } from './AnalysisControls';
 import type { IslandStat } from '../domain/stats';
 
 const BAR_HEIGHT = 14;
+const WHISKER_TICK = 6;
+
+/** The range over the parameter refits: a thin line across the bar's middle, with a tick at each end. */
+function Whisker({ range, scale }: { range: Spread; scale: number }) {
+  const { x1, x2 } = whiskerSpan(range, scale);
+  const y = 1 + BAR_HEIGHT / 2;
+  const ends = [x1, x2].map((x) => `${x * 100}%`);
+  return (
+    <g className="factors__whisker">
+      <line x1={ends[0]} x2={ends[1]} y1={y} y2={y} />
+      {ends.map((x, i) => (
+        <line key={i} x1={x} x2={x} y1={y - WHISKER_TICK / 2} y2={y + WHISKER_TICK / 2} />
+      ))}
+    </g>
+  );
+}
 
 /** One bar off the middle axis: right warms, left cools. Other and the totals are plain ink, the groups hatched. */
-function DivergingBar({ value, scale, fill, label }: { value: number; scale: number; fill: string; label: string }) {
+function DivergingBar({ value, scale, fill, label, range }: { value: number; scale: number; fill: string; label: string; range?: Spread | null }) {
   const { x, width } = barSpan(value, scale);
   return (
     <svg className="factors__bar" width="100%" height={BAR_HEIGHT + 2} role="img" aria-label={label}>
       <line className="factors__axis" x1="50%" x2="50%" y1="0" y2={BAR_HEIGHT + 2} />
       {width > 0 && <rect className="factors__fill" x={`${x * 100}%`} y="1" height={BAR_HEIGHT} width={`max(2px, ${width * 100}%)`} style={{ fill }} />}
+      {range && <Whisker range={range} scale={scale} />}
     </svg>
   );
 }
 
-function Row({ label, value, scale, fill, swatch, note, total }: { label: string; value: number; scale: number; fill: string; swatch?: ReactNode; note?: string; total?: boolean }) {
+function Row({ label, value, scale, fill, swatch, note, total, range }: { label: string; value: number; scale: number; fill: string; swatch?: ReactNode; note?: string; total?: boolean; range?: Spread | null }) {
   const { formatDegSigned } = useFormats();
+  const t = PHYSICS_FACTOR_TEXTS[useLocale()];
+  const spread = range ? t.range(formatDegSigned(range[0], 2), formatDegSigned(range[1], 2)) : null;
   const said = formatDegSigned(value, 2);
   const tone = Math.abs(value) < NEGLIGIBLE_K ? '' : value > 0 ? 'num--hot' : 'num--cool';
   return (
@@ -35,15 +54,28 @@ function Row({ label, value, scale, fill, swatch, note, total }: { label: string
           {swatch}
           {label}
         </span>
-        <span className={`num ${tone}`}>{said}</span>
+        <span className={`num ${tone}`} title={spread ?? undefined}>
+          {said}
+        </span>
       </p>
-      <DivergingBar value={value} scale={scale} fill={fill} label={`${label}: ${said}`} />
+      <DivergingBar value={value} scale={scale} fill={fill} label={spread ? `${label}: ${said}, ${spread}` : `${label}: ${said}`} range={range} />
       {note && <p className="factors__note">{note}</p>}
     </li>
   );
 }
 
-function Chart({ chart, expanded }: { chart: FactorChart; expanded: boolean }) {
+function Chart({
+  chart,
+  expanded,
+  refits,
+  otherRangeDropped,
+}: {
+  chart: FactorChart;
+  expanded: boolean;
+  refits: { count: number; interval: [number, number] } | null;
+  /** Groups were moved into Other, so the file's range for Other no longer applies and is not drawn. */
+  otherRangeDropped: boolean;
+}) {
   const locale = useLocale();
   const t = PHYSICS_FACTOR_TEXTS[locale];
   const ta = ANALYSIS_TEXTS[locale];
@@ -67,10 +99,11 @@ function Chart({ chart, expanded }: { chart: FactorChart; expanded: boolean }) {
             fill={fill(bar.hatch, directionOf(bar.value))}
             swatch={<HatchSwatch hatch={bar.hatch} direction={directionOf(bar.value)} />}
             note={bar.id === 'storage' && Math.abs(bar.value) < NEGLIGIBLE_K ? t.storageNote : undefined}
+            range={bar.range}
           />
         ))}
         <Row label={t.factors} value={chart.factors} scale={chart.scale} fill="var(--ink)" total />
-        <Row label={t.other} value={chart.other} scale={chart.scale} fill="var(--line)" />
+        <Row label={t.other} value={chart.other} scale={chart.scale} fill="var(--line)" range={chart.otherRange} />
         <Row label={t.observed} value={chart.observed} scale={chart.scale} fill="var(--ink)" total />
       </ul>
       <details className="factors__other" open={expanded}>
@@ -87,6 +120,13 @@ function Chart({ chart, expanded }: { chart: FactorChart; expanded: boolean }) {
         <p className="factors__note">{ta.leftPhysics(chart.left.map((bar) => bar.label.toLowerCase()).join(', '), deg(chart.leftSum))}</p>
       )}
       <p className="factors__sign">{t.sign}</p>
+      {refits && (chart.otherRange || chart.bars.some((bar) => bar.range)) && (
+        <p className="factors__sign">
+          {t.rangeNote(refits.count, ...refits.interval)}
+          {anyOutside([...chart.bars, { value: chart.other, range: chart.otherRange }]) && ` ${t.rangeOutside}`}
+          {otherRangeDropped && ` ${t.rangeOtherDropped}`}
+        </p>
+      )}
     </>
   );
 }
@@ -168,7 +208,12 @@ export function PhysicsFactors({ cityId, cityName, titled = true, excluded = NOT
       {onToggle && physics.budget && (
         <GroupToggles groups={physics.budget.groups.map((group) => ({ id: group.id, label: physicsGroupLabel(group.id, locale) }))} excluded={excluded} onToggle={onToggle} />
       )}
-      <Chart chart={chart} expanded={expanded} />
+      <Chart
+        chart={chart}
+        expanded={expanded}
+        refits={physics.replicates !== null && physics.interval ? { count: physics.replicates, interval: physics.interval } : null}
+        otherRangeDropped={chart.left.length > 0 && Boolean(physics.budget?.otherRange)}
+      />
       <h3 className="factors__subtitle">{t.missingTitle}</h3>
       <ul className="factors__missing">
         {t.missing.map((item) => (

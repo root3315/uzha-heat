@@ -2519,6 +2519,11 @@ summary.rest__summary:hover,
   stroke-opacity: 0.55;
   shape-rendering: crispEdges;
 }
+.factors__whisker {
+  stroke: var(--ink);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
 .factors__note,
 .factors__sign {
   margin-top: 8px;
