@@ -81,6 +81,15 @@ CITIES = {
         bbox=(65.73, 38.79, 65.86, 38.90),
         wiki_title="Карши",
     ),
+    "nukus": City(
+        id="nukus",
+        name="Нукус",
+        name_en="Nukus",
+        country="Узбекистан",
+        center=(59.6177, 42.4600),
+        bbox=(59.54, 42.35, 59.68, 42.56),
+        wiki_title="Нукус",
+    ),
 }
 
 
