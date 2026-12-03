@@ -60,15 +60,30 @@ export function cellTemperature(fraction: PerTile, emissivity: PerTile, tSurface
   let weights = 0.0;
   for (let k = 0; k < fraction.length; k++) {
     const share = fraction[k] ?? 0;
-    const weight = share > 0.0 ? share * (emissivity[k] ?? 0) : 0.0;
+    if (!(share > 0.0)) continue;
+    const weight = share * (emissivity[k] ?? 0);
     radiance += weight * SIGMA * (tSurface[k] ?? 0) ** 4;
     weights += weight;
   }
   return (radiance / weights / SIGMA) ** 0.25;
 }
 
+export interface SolveOptions {
+  /**
+   * Leave the tiles the cell does not have unsolved (NaN, not converged): they count neither in the cell temperature
+   * nor in its fluxes, and skipping them nearly halves a whole-city solve.
+   */
+  presentOnly?: boolean;
+}
+
+function pushAbsent(state: CellState): void {
+  for (const values of [state.tSurface, state.rn, state.h, state.le, state.dqs, state.qf, state.residual]) values.push(Number.NaN);
+  state.converged.push(false);
+  state.stabilityFallback.push(false);
+}
+
 /** Equilibrium temperature and fluxes of every tile of the cell, plus the cell's radiance-weighted temperature. */
-export function solveCell(inputs: CellInputs, forcing: CellForcing, params: Params): CellState {
+export function solveCell(inputs: CellInputs, forcing: CellForcing, params: Params, options: SolveOptions = {}): CellState {
   const state: CellState = {
     tSurface: [],
     rn: [],
@@ -81,7 +96,11 @@ export function solveCell(inputs: CellInputs, forcing: CellForcing, params: Para
     stabilityFallback: [],
     tCell: NaN,
   };
-  for (const setup of prepareCell(inputs, forcing, params)) {
+  prepareCell(inputs, forcing, params).forEach((setup, k) => {
+    if (options.presentOnly && !((inputs.fraction[k] ?? 0) > 0)) {
+      pushAbsent(state);
+      return;
+    }
     const { t, bracketed } = solveTile(setup);
     const flux = tileFluxes(setup, t);
     state.tSurface.push(t);
@@ -93,7 +112,7 @@ export function solveCell(inputs: CellInputs, forcing: CellForcing, params: Para
     state.residual.push(flux.residual);
     state.converged.push(bracketed && Math.abs(flux.residual) < CLOSURE);
     state.stabilityFallback.push(flux.fallback);
-  }
+  });
   state.tCell = cellTemperature(inputs.fraction, inputs.emissivity, state.tSurface);
   return state;
 }

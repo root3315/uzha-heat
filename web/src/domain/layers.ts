@@ -1,28 +1,123 @@
 import type { FeatureCollection, LineString, MultiPolygon, Polygon, Position } from 'geojson';
 import type { CityDetail } from '../data/contract';
+import type { Status } from './dataStatus';
 import type { NightGrid } from '../data/night';
 import { buildField } from './field';
 import type { CellGrid } from './grid';
-import { CLASS_COUNT, classOf, isothermGeometry, isothermLevels, type IsolineProperties, type IsothermLevels, type LabelAnchor } from './isotherms';
+import { CLASS_COUNT, classOf, isothermGeometry, isothermLevels, outsideOf, type IsolineProperties, type IsothermLevels, type LabelAnchor } from './isotherms';
+import type { PhysicsCells, PhysicsField } from './physicsLayers';
 import { quantile } from './stats';
 
-/** What the map can colour: the surface temperature, where the midday sunlight goes, or the night. */
-export const MAP_LAYERS = ['lst', 'h', 'le', 'g', 'night'] as const;
+/**
+ * What the map can colour (app-spec 10.2): the satellite's surface temperature by day and night; the physics model's
+ * outputs; the older energy split for cities without the physics; the urban form the physics stands on.
+ */
+export const MAP_LAYERS = ['lst', 'night', 'tModel', 'gap', 'rn', 'sensible', 'latent', 'storage', 'qf', 'h', 'le', 'g', 'svf', 'hw', 'albedo'] as const;
 export type MapLayer = (typeof MAP_LAYERS)[number];
+/** The older energy split from the city file (`cells.energy`). */
 export type FluxLayer = 'h' | 'le' | 'g';
 
-export const isFluxLayer = (layer: MapLayer): layer is FluxLayer => layer === 'h' || layer === 'le' || layer === 'g';
+export const LAYER_GROUPS = ['observed', 'model', 'form'] as const;
+export type LayerGroup = (typeof LAYER_GROUPS)[number];
+/** How a value came about (app-spec 4); a drawn layer is never missing. */
+export type LayerStatus = Exclude<Status, 'missing'>;
+export type LayerUnit = 'celsius' | 'kelvin' | 'watts' | 'ratio';
+/**
+ * Where the values come from: the city file, the MODIS night file, the physics model solved in the browser, or the
+ * physics model's own inputs (`seb-<id>.json`), read as they are.
+ */
+export type LayerSource = 'landsat' | 'modis' | 'energy' | 'physics' | 'physicsInputs';
 
-/** Evaporation cools: the more of it, the cooler the colour, so its scale runs the other way round. */
-export const reversedLayer = (layer: MapLayer): boolean => layer === 'le';
-
-/** The layers this city has data for, in the order of the switch. Temperature always. */
-export function availableLayers(detail: CityDetail, night: NightGrid | null): MapLayer[] {
-  return MAP_LAYERS.filter((layer) => layer === 'lst' || (isFluxLayer(layer) ? detail.cells.energy !== undefined : night !== null));
+export interface LayerSpec {
+  group: LayerGroup;
+  status: LayerStatus;
+  unit: LayerUnit;
+  source: LayerSource;
+  /** Sequential low to high; `reversed` where more of it cools (its colours run the other way); `diverging` around 0. */
+  scale: 'sequential' | 'reversed' | 'diverging';
+  /** The physics model's value per cell behind the layer. */
+  field?: PhysicsField;
 }
 
-/** The palette step (`--t0` … `--t6`) a class is drawn in. */
-export const colourOf = (layer: MapLayer, k: number): number => (reversedLayer(layer) ? CLASS_COUNT - 1 - k : k);
+const physics = (group: LayerGroup, status: LayerStatus, unit: LayerUnit, field: PhysicsField, scale: LayerSpec['scale'] = 'sequential'): LayerSpec => ({
+  group,
+  status,
+  unit,
+  source: group === 'form' ? 'physicsInputs' : 'physics',
+  scale,
+  field,
+});
+
+export const LAYER_SPECS: Readonly<Record<MapLayer, LayerSpec>> = {
+  lst: { group: 'observed', status: 'observed', unit: 'celsius', source: 'landsat', scale: 'sequential' },
+  night: { group: 'observed', status: 'observed', unit: 'celsius', source: 'modis', scale: 'sequential' },
+  tModel: physics('model', 'modelled', 'celsius', 'tModel'),
+  gap: physics('model', 'modelled', 'kelvin', 'gap', 'diverging'),
+  rn: physics('model', 'modelled', 'watts', 'rn'),
+  sensible: physics('model', 'modelled', 'watts', 'h'),
+  latent: physics('model', 'modelled', 'watts', 'le', 'reversed'),
+  storage: physics('model', 'modelled', 'watts', 'dqs'),
+  qf: physics('model', 'estimated', 'watts', 'qf'),
+  h: { group: 'model', status: 'estimated', unit: 'watts', source: 'energy', scale: 'sequential' },
+  le: { group: 'model', status: 'estimated', unit: 'watts', source: 'energy', scale: 'reversed' },
+  g: { group: 'model', status: 'estimated', unit: 'watts', source: 'energy', scale: 'sequential' },
+  svf: physics('form', 'derived', 'ratio', 'svf', 'reversed'),
+  hw: physics('form', 'derived', 'ratio', 'hw'),
+  albedo: physics('form', 'derived', 'ratio', 'albedo', 'reversed'),
+};
+
+export const isFluxLayer = (layer: MapLayer): layer is FluxLayer => LAYER_SPECS[layer].source === 'energy';
+/** Drawn from the whole-city physics solve: its outputs, and the urban form read from its inputs on the way. */
+export const isPhysicsLayer = (layer: MapLayer): boolean => LAYER_SPECS[layer].field !== undefined;
+
+/** The physics layers the older energy split stands in for, in a city that has only that. */
+const STAND_IN: Partial<Record<MapLayer, FluxLayer>> = { sensible: 'h', latent: 'le', storage: 'g' };
+
+/** Whether the city has the physics model: still being checked, published, or not (its fit too weak to publish). */
+export type PhysicsAvailability = 'checking' | 'published' | 'unpublished';
+
+/** Why a layer is in the menu but cannot be drawn. */
+export type LayerBlock = 'noPhysics';
+
+export interface MenuItem {
+  layer: MapLayer;
+  /** null: it can be drawn. */
+  blocked: LayerBlock | null;
+}
+
+export interface MenuGroup {
+  group: LayerGroup;
+  items: MenuItem[];
+}
+
+/**
+ * The layer menu for this city, by group. The temperature always; the night once its file is in. With the physics
+ * published its layers replace the older energy split; without it they stay in the menu, greyed out with the reason,
+ * except where the older split stands in.
+ */
+export function layerMenu(detail: CityDetail, night: NightGrid | null, physics: PhysicsAvailability): MenuGroup[] {
+  const energy = detail.cells.energy !== undefined;
+  const item = (layer: MapLayer): MenuItem | null => {
+    const spec = LAYER_SPECS[layer];
+    if (layer === 'night') return night ? { layer, blocked: null } : null;
+    if (spec.source === 'energy') return energy && physics === 'unpublished' ? { layer, blocked: null } : null;
+    if (!isPhysicsLayer(layer)) return { layer, blocked: null };
+    if (physics === 'published') return { layer, blocked: null };
+    if (physics === 'checking') return null;
+    const standIn = STAND_IN[layer];
+    return standIn && energy ? null : { layer, blocked: 'noPhysics' };
+  };
+  return LAYER_GROUPS.map((group) => ({
+    group,
+    items: MAP_LAYERS.filter((layer) => LAYER_SPECS[layer].group === group)
+      .map(item)
+      .filter((entry): entry is MenuItem => entry !== null),
+  })).filter((group) => group.items.length > 0);
+}
+
+/** The layers that can be drawn now, in menu order. */
+export const drawableLayers = (menu: readonly MenuGroup[]): MapLayer[] =>
+  menu.flatMap((group) => group.items.filter((item) => item.blocked === null).map((item) => item.layer));
 
 /** Round multiples of a power of ten a step may take: 20, 25, 30, 40, 50, 60, 80 W/m² all read as round numbers. */
 const NICE = [1, 2, 2.5, 3, 4, 5, 6, 8, 10];
@@ -35,29 +130,80 @@ export function niceStep(raw: number): number {
   return nice * power;
 }
 
+/** Decimals a step needs to be written exactly: 50 → 0, 2.5 → 1, 0.02 → 2. */
+export function stepDigits(step: number): number {
+  for (let digits = 0; digits < 4; digits++) {
+    const scaled = step * 10 ** digits;
+    if (Math.abs(scaled - Math.round(scaled)) < 1e-6) return digits;
+  }
+  return 4;
+}
+
 /** Share of the cells left outside the scale at each end: a few extreme cells must not flatten the rest. */
 const TAIL = 0.05;
 
+/** Classes of a layer and how to show them: the palette step of each class, low to high, and the decimals of a label. */
+export interface LayerScale extends IsothermLevels {
+  colours: number[];
+  digits: number;
+}
+
+const finiteOf = (values: ArrayLike<number>): number[] => Array.from(values).filter((v) => Number.isFinite(v));
+const snap = (value: number, digits: number): number => Number(value.toFixed(digits));
+
 /**
- * Classes of a flux, W/m²: CLASS_COUNT − 1 thresholds on round values, centred on the middle 90% of the cells and
- * spanning it. Every second threshold is major (a heavier line, labelled first).
+ * Classes of a flux (or any cell value): CLASS_COUNT − 1 thresholds on round values, centred on the middle 90% of the
+ * cells and spanning it. Every second threshold is major (a heavier line, labelled first).
  */
-export function fluxLevels(values: readonly number[]): IsothermLevels {
-  const finite = values.filter((v) => Number.isFinite(v));
+export function fluxLevels(values: ArrayLike<number>): IsothermLevels {
+  const finite = finiteOf(values);
   const lo = quantile(finite, TAIL);
   const hi = quantile(finite, 1 - TAIL);
   const count = CLASS_COUNT - 1;
   const step = niceStep((hi - lo) / (count - 1));
+  const digits = stepDigits(step);
   const middle = (lo + hi) / 2;
   const first = Number.isFinite(middle) ? Math.round((middle - ((count - 1) / 2) * step) / step) * step : 0;
-  const thresholds = Array.from({ length: count }, (_, i) => first + i * step);
+  const thresholds = Array.from({ length: count }, (_, i) => snap(first + i * step, digits));
   const major = thresholds.filter((t) => Math.round(t / step) % 2 === 0);
   const median = quantile(finite, 0.5);
   return { thresholds, neutral: Number.isFinite(median) ? classOf({ thresholds, neutral: 0, major }, median) : 0, major };
 }
 
+/** Palette steps of a diverging scale: cool, pale cool, the quiet ground colour around 0, pale warm, warm. */
+export const DIVERGING_COLOURS = [0, 1, 2, 3, 5];
+
+/**
+ * Classes centred on 0, for observed minus modelled: −s … s is the quiet middle, then up to ±2s, then beyond; s is
+ * round, so that ±2s spans most of the cells.
+ */
+export function divergingLevels(values: ArrayLike<number>): IsothermLevels {
+  const finite = finiteOf(values);
+  const reach = Math.max(Math.abs(quantile(finite, TAIL)), Math.abs(quantile(finite, 1 - TAIL)));
+  const step = niceStep(reach / 2.5);
+  const thresholds = [-2, -1, 1, 2].map((m) => snap(m * step, stepDigits(step)));
+  return { thresholds, neutral: 2, major: [thresholds[0] ?? 0, thresholds[3] ?? 0] };
+}
+
+/** The scale a layer is drawn on, from its values. */
+export function layerScale(layer: MapLayer, values: ArrayLike<number>): LayerScale {
+  const { scale } = LAYER_SPECS[layer];
+  if (scale === 'diverging') {
+    const levels = divergingLevels(values);
+    return { ...levels, colours: DIVERGING_COLOURS, digits: stepDigits(Math.abs(levels.thresholds[2] ?? 1)) };
+  }
+  const levels = fluxLevels(values);
+  const classes = levels.thresholds.length + 1;
+  const colours = Array.from({ length: classes }, (_, k) => (scale === 'reversed' ? classes - 1 - k : k));
+  const step = (levels.thresholds[1] ?? 1) - (levels.thresholds[0] ?? 0);
+  return { ...levels, colours, digits: stepDigits(Number(step.toFixed(6))) };
+}
+
 /** Night classes: 1° steps around the median night, the median in the quiet middle step as on the day map. */
-export const nightLevels = (night: NightGrid): IsothermLevels => isothermLevels(night.median, 1);
+export function nightLevels(night: NightGrid): LayerScale {
+  const levels = isothermLevels(night.median, 1);
+  return { ...levels, colours: Array.from({ length: levels.thresholds.length + 1 }, (_, k) => k), digits: 0 };
+}
 
 export interface LegendClass {
   /** Palette step, 0–6. */
@@ -68,10 +214,10 @@ export interface LegendClass {
 }
 
 /** The legend of a layer: its classes from low to high values, each with its colour. */
-export function legendClasses(layer: MapLayer, levels: IsothermLevels): LegendClass[] {
-  const { thresholds } = levels;
+export function legendClasses(scale: LayerScale): LegendClass[] {
+  const { thresholds, colours } = scale;
   return Array.from({ length: thresholds.length + 1 }, (_, k) => ({
-    colour: colourOf(layer, k),
+    colour: colours[k] ?? k,
     from: k === 0 ? null : (thresholds[k - 1] ?? null),
     to: k === thresholds.length ? null : (thresholds[k] ?? null),
   }));
@@ -83,40 +229,46 @@ export interface OverlayClass {
   c: number;
 }
 
-/** A flux as the temperature is drawn: stepped bands and their lines over a smooth surface. */
+/** A cell value drawn as the temperature is: stepped bands and their lines over a smooth surface. */
 export interface ContourOverlay {
   kind: 'contours';
-  layer: FluxLayer;
-  levels: IsothermLevels;
+  layer: MapLayer;
+  scale: LayerScale;
   bands: FeatureCollection<MultiPolygon, OverlayClass>;
   lines: FeatureCollection<LineString, IsolineProperties>;
   anchors: LabelAnchor[];
+  /** Where the layer has no value, painted as no data: everything outside its cells with a value. */
+  gaps: FeatureCollection<Polygon>;
 }
 
 /** The night as MODIS gives it: one square per 1 km pixel, never smoothed. */
 export interface PixelOverlay {
   kind: 'pixels';
   layer: 'night';
-  levels: IsothermLevels;
+  scale: LayerScale;
   pixels: FeatureCollection<Polygon, OverlayClass & { t: number }>;
 }
 
 export type MapOverlay = ContourOverlay | PixelOverlay;
 
-/** A flux over the city's cells (`values` in cell order, W/m²) as smooth stepped bands; heavy, so best in a worker. */
-export function fluxContours(grid: CellGrid, values: readonly number[], layer: FluxLayer): ContourOverlay {
-  const levels = fluxLevels(values);
-  const geometry = isothermGeometry(buildField(grid, values), levels);
+/**
+ * A cell value over the city (`values` in cell order, NaN where there is none) as smooth stepped bands; heavy, so
+ * best in a worker. A cell without a value is left as a gap, never filled from its neighbours.
+ */
+export function cellContours(grid: CellGrid, values: readonly number[], layer: MapLayer): ContourOverlay {
+  const scale = layerScale(layer, values);
+  const geometry = isothermGeometry(buildField(grid, values, { valuesOnly: true }), scale);
   return {
     kind: 'contours',
     layer,
-    levels,
+    scale,
     bands: {
       type: 'FeatureCollection',
-      features: geometry.bands.features.map((band) => ({ ...band, properties: { k: band.properties.k, c: colourOf(layer, band.properties.k) } })),
+      features: geometry.bands.features.map((band) => ({ ...band, properties: { k: band.properties.k, c: scale.colours[band.properties.k] ?? band.properties.k } })),
     },
     lines: geometry.lines,
     anchors: geometry.anchors,
+    gaps: outsideOf(geometry.coverage),
   };
 }
 
@@ -133,7 +285,7 @@ export function lonLatToSinusoidal(night: NightGrid, lon: number, lat: number): 
 
 /** Every pixel with a value as its own quadrilateral, corners exact on the sinusoidal grid. */
 export function nightPixels(night: NightGrid): PixelOverlay {
-  const levels = nightLevels(night);
+  const scale = nightLevels(night);
   const { x0, y0, pixelM, nx, ny, values } = night;
   const features: PixelOverlay['pixels']['features'] = [];
   for (let row = 0; row < ny; row++) {
@@ -144,11 +296,11 @@ export function nightPixels(night: NightGrid): PixelOverlay {
       const top = y0 - row * pixelM;
       const corner = (dx: number, dy: number) => sinusoidalToLonLat(night, left + dx * pixelM, top - dy * pixelM);
       const ring = [corner(0, 0), corner(0, 1), corner(1, 1), corner(1, 0), corner(0, 0)];
-      const k = classOf(levels, t);
-      features.push({ type: 'Feature', properties: { k, c: colourOf('night', k), t }, geometry: { type: 'Polygon', coordinates: [ring] } });
+      const k = classOf(scale, t);
+      features.push({ type: 'Feature', properties: { k, c: scale.colours[k] ?? k, t }, geometry: { type: 'Polygon', coordinates: [ring] } });
     }
   }
-  return { kind: 'pixels', layer: 'night', levels, pixels: { type: 'FeatureCollection', features } };
+  return { kind: 'pixels', layer: 'night', scale, pixels: { type: 'FeatureCollection', features } };
 }
 
 /** The night temperature of the pixel under a point; NaN off the grid or where MODIS has no value. */
@@ -160,7 +312,10 @@ export function nightAt(night: NightGrid, lon: number, lat: number): number {
   return night.values[row * night.nx + col] ?? Number.NaN;
 }
 
-/** The value of a flux layer in one cell, W/m²; NaN without the energy step. */
-export function fluxAt(detail: CityDetail, layer: FluxLayer, cell: number): number {
-  return detail.cells.energy?.[layer][cell] ?? Number.NaN;
+/** The value of a cell layer in one cell; NaN where it has none, or before its data is in. */
+export function layerValueAt(detail: CityDetail, physicsCells: PhysicsCells | null, layer: MapLayer, cell: number): number {
+  const { field } = LAYER_SPECS[layer];
+  if (field) return physicsCells?.[field][cell] ?? Number.NaN;
+  if (isFluxLayer(layer)) return detail.cells.energy?.[layer][cell] ?? Number.NaN;
+  return layer === 'lst' ? (detail.cells.lst[cell] ?? Number.NaN) : Number.NaN;
 }

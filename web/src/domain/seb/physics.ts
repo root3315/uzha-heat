@@ -135,10 +135,14 @@ export function stableZeta(bulkRichardson: number, z: number, z0m: number, z0h: 
   return bulkRichardson > 0.0 ? Math.exp(logZeta) : 0.0;
 }
 
-/** Paulson's (ψm, ψh) from x = (1 − 16ζ)^(1/4), as in the unstable loop of the Python solver. */
-function unstablePsiPair(x: number): [number, number] {
-  const logX2 = Math.log((1.0 + x * x) / 2.0);
-  return [2.0 * Math.log((1.0 + x) / 2.0) + logX2 - 2.0 * Math.atan(x) + Math.PI / 2.0, 2.0 * logX2];
+/** Paulson's ψm from x = (1 − 16ζ)^(1/4), as in the unstable loop of the Python solver. */
+function unstablePsiMOf(x: number): number {
+  return 2.0 * Math.log((1.0 + x) / 2.0) + Math.log((1.0 + x * x) / 2.0) - 2.0 * Math.atan(x) + Math.PI / 2.0;
+}
+
+/** Paulson's ψh from the same x. */
+function unstablePsiHOf(x: number): number {
+  return 2.0 * Math.log((1.0 + x * x) / 2.0);
 }
 
 const xOf = (zeta: number): number => Math.sqrt(Math.sqrt(1.0 - DYER_UNSTABLE * zeta));
@@ -162,9 +166,13 @@ function unstable(excess: number, tAir: number, calm: number, z: number, z0m: nu
   let speed = calm;
   let step = 0.0;
   for (let pass = 0; pass < MO_ITERATIONS; pass++) {
-    const [psiMz, psiHz] = unstablePsiPair(xOf(zeta));
-    const [psiM0] = unstablePsiPair(xOf(zeta * z0mOverZ));
-    const [, psiH0] = unstablePsiPair(xOf(zeta * z0hOverZ));
+    // Each ψ is evaluated alone: the loop runs for every trial temperature of every tile, so a whole city calls it
+    // millions of times, and the half of each pair it would throw away is a third of its cost.
+    const x = xOf(zeta);
+    const psiMz = unstablePsiMOf(x);
+    const psiHz = unstablePsiHOf(x);
+    const psiM0 = unstablePsiMOf(xOf(zeta * z0mOverZ));
+    const psiH0 = unstablePsiHOf(xOf(zeta * z0hOverZ));
     const integralM = logM - psiMz + psiM0;
     const integralH = logH - psiHz + psiH0;
     const uStar = (VON_KARMAN * speed) / integralM;

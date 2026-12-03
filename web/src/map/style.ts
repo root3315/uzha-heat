@@ -23,6 +23,7 @@ export const SOURCE = {
   buildings: 'buildings',
   overlayBands: 'overlay-bands',
   overlayLines: 'overlay-lines',
+  overlayGaps: 'overlay-gaps',
   night: 'night',
   satellite: 'satellite',
   photo: 'photo',
@@ -41,6 +42,7 @@ export const LAYER = {
   buildingsFile: 'buildings-3d-file',
   overlayBands: 'overlay-bands',
   overlayLines: 'overlay-lines',
+  overlayGaps: 'overlay-gaps',
   night: 'night',
   satellite: 'satellite',
   photo: 'photo',
@@ -191,6 +193,7 @@ export function buildStyle(model: CityModel, tokens: MapTokens): StyleSpecificat
       [SOURCE.facilities]: { type: 'geojson', data: facilityData(model) },
       [SOURCE.overlayBands]: { type: 'geojson', data: EMPTY },
       [SOURCE.overlayLines]: { type: 'geojson', data: EMPTY },
+      [SOURCE.overlayGaps]: { type: 'geojson', data: EMPTY },
       [SOURCE.night]: { type: 'geojson', data: EMPTY },
     },
     layers: [
@@ -244,6 +247,8 @@ export function buildStyle(model: CityModel, tokens: MapTokens): StyleSpecificat
           'circle-radius': ['interpolate', ['exponential', 2], ['zoom'], 10, ['+', 0.5, ['*', ['get', 'r'], 1]], 15, ['+', 1, ['*', ['get', 'r'], 24]]],
         },
       },
+      // Where the chosen layer has no value (no reading, a cell the model did not close): the same flat shade.
+      { id: LAYER.overlayGaps, type: 'fill', source: SOURCE.overlayGaps, layout: { visibility: 'none' }, paint: { 'fill-color': tokens.shade } },
       // Inside the city but without a satellite reading: a flat shade, so a gap never reads as a temperature.
       { id: 'outside-data', type: 'fill', source: SOURCE.outsideData, paint: { 'fill-color': tokens.shade } },
       { id: 'outside-city', type: 'fill', source: SOURCE.outsideCity, paint: { 'fill-color': tokens.ground } },

@@ -2,9 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CitySummary } from '../data/contract';
 import { sourcesLine } from '../domain/answers';
 import type { CityModel } from '../domain/cityModel';
-import { cityName } from '../domain/dataTexts';
+import { cityName, periodText } from '../domain/dataTexts';
 import { cellsToCsv, cellsToGeoJson } from '../domain/exportCells';
-import { availableLayers, type MapLayer } from '../domain/layers';
+import { drawableLayers, isPhysicsLayer, layerMenu, type MapLayer } from '../domain/layers';
 import { refinePlace, type PickedPlace } from '../domain/pickedPlace';
 import { PRECISION } from '../domain/placeName';
 import { cellProfile, districtAt } from '../domain/places';
@@ -16,7 +16,8 @@ import { CitySwitcher } from './CitySwitcher';
 import { downloadText } from './download';
 import { prefersReducedMotion, useViewport } from './hooks';
 import { readSharedView, sharedViewQuery } from '../domain/shareLink';
-import { LayerKey, LayerSwitch } from './LayerSwitch';
+import { useCityPhysics, usePhysicsAvailability } from './cityPhysics';
+import { LayerKey, LayerMenu } from './LayerSwitch';
 import { Link } from './Link';
 import { useLocale } from './locale';
 import { MapHint } from './MapHint';
@@ -96,8 +97,14 @@ export function Tool({ model, cities, onCity }: ToolProps) {
   const photo = usePhoto(detail.city.id);
   // A city without a land cover file falls back to the drawn map rather than to an empty ground.
   const shownGround: Ground = ground === 'cover' && !cover ? 'map' : ground;
-  const layers = useMemo(() => availableLayers(detail, night), [detail, night]);
-  const layer = layers.includes(chosenLayer) ? chosenLayer : 'lst';
+  const physicsAvailability = usePhysicsAvailability(detail.city.id);
+  const menu = useMemo(() => layerMenu(detail, night, physicsAvailability), [detail, night, physicsAvailability]);
+  const layer = drawableLayers(menu).includes(chosenLayer) ? chosenLayer : 'lst';
+  // The physics is solved for the whole city the first time one of its layers is picked, then kept for the page.
+  const physics = useCityPhysics(detail, isPhysicsLayer(layer));
+  const physicsCells = physics.status === 'ready' ? physics.solved.cells : null;
+  // How strongly the chosen layer's colours are drawn over the ground.
+  const [opacity, setOpacity] = useState(1);
   // The land cover has its own palette: it goes with the temperature's isotherms only, never under another layer's colours.
   const chooseGround = (next: Ground) => {
     setGround(next);
@@ -107,8 +114,8 @@ export function Tool({ model, cities, onCity }: ToolProps) {
     setLayer(next);
     if (next !== 'lst' && ground === 'cover') setGround('map');
   };
-  const overlay = useOverlay(model, layer, night);
-  const { cellUnder, describe } = useReadout(model, layer, night);
+  const overlay = useOverlay(model, layer, night, physicsCells);
+  const { cellUnder, describe } = useReadout(model, layer, { night, physics: physicsCells, labelled: true });
   const hasPeople = detail.cells.pop !== undefined;
 
   const profile = useMemo(() => sampleTransect(model.source, transect), [model, transect]);
@@ -319,13 +326,14 @@ export function Tool({ model, cities, onCity }: ToolProps) {
           photo={photo}
           marks={planMarks ?? undefined}
           overlay={overlay}
+          overlayOpacity={opacity}
           describe={describe}
           onIdle={refineName}
         >
           {narrow && (
             <div className="map-bar" role="toolbar" aria-label={t.mapToolbar}>
               {switcher}
-              <LayerSwitch layers={layers} layer={layer} onChange={chooseLayer} compact />
+              <LayerMenu menu={menu} layer={layer} onChange={chooseLayer} compact />
               <button type="button" className="pill pill--small" aria-pressed={drawing} onClick={toggleDrawing}>
                 {drawing ? t.drawing : t.section}
               </button>
@@ -345,13 +353,23 @@ export function Tool({ model, cities, onCity }: ToolProps) {
           )}
           {!narrow && threeDButton}
           {!narrow && <GroundSwitch ground={shownGround} onChange={chooseGround} hasCover={cover !== null} compact={false} />}
-          {!narrow && <LayerSwitch layers={layers} layer={layer} onChange={chooseLayer} compact={false} />}
+          {!narrow && <LayerMenu menu={menu} layer={layer} onChange={chooseLayer} compact={false} />}
           {/* On a wide screen the keys sit on the map, next to what they explain, and the map never changes size. On a phone
               only the layer's key does: the others go under the section. */}
-          {(overlay || planMarks || (shownGround === 'cover' && cover) || (!narrow && (mode === 'causes' || people))) && (
+          {(layer !== 'lst' || planMarks || (shownGround === 'cover' && cover) || (!narrow && (mode === 'causes' || people))) && (
             <div className="map-legend">
               <MarksKey plan={planMarks?.length ?? 0} words={t.marksKey} />
-              {overlay && <LayerKey overlay={overlay} hour={detail.energy?.localHour ?? 11} night={night} />}
+              {layer !== 'lst' && (
+                <LayerKey
+                  layer={layer}
+                  overlay={overlay}
+                  physics={physics}
+                  hour={detail.energy?.localHour ?? 11}
+                  period={periodText((layer === 'night' ? night?.period : detail.period.label) ?? '', locale)}
+                  opacity={opacity}
+                  onOpacity={setOpacity}
+                />
+              )}
               {!narrow && mode === 'causes' && <CauseKey model={model} />}
               {!narrow && people && <PeopleKey model={model} />}
               {shownGround === 'cover' && cover && <CoverKey cover={cover} />}

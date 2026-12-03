@@ -16,6 +16,8 @@ export interface FieldOptions {
   factor?: number;
   /** Blur radius in fine pixels. */
   blur?: number;
+  /** Cover only the cells with a value, so a cell without one is shown as a gap, never as its neighbours' fill. */
+  valuesOnly?: boolean;
 }
 
 const NEIGHBOURS: ReadonlyArray<readonly [number, number]> = [
@@ -67,11 +69,14 @@ export function fillEmpty(raster: Float32Array, nx: number, ny: number): Float32
   }
 }
 
-/** 1 where a cell exists; a single missing cell surrounded by data counts as covered. */
-export function coverageOf(grid: CellGrid, minNeighbours = 6): Float32Array {
+/** 1 where a cell exists (with `values`: and has a value); a single missing cell surrounded by data counts as covered. */
+export function coverageOf(grid: CellGrid, minNeighbours = 6, values?: readonly number[]): Float32Array {
   const { nx, ny, index } = grid;
   const cover = new Float32Array(nx * ny);
-  for (let i = 0; i < index.length; i++) cover[i] = (index[i] ?? -1) >= 0 ? 1 : 0;
+  for (let i = 0; i < index.length; i++) {
+    const cell = index[i] ?? -1;
+    cover[i] = cell >= 0 && (!values || Number.isFinite(values[cell] ?? Number.NaN)) ? 1 : 0;
+  }
   const closed = cover.slice();
   for (let y = 1; y < ny - 1; y++) {
     for (let x = 1; x < nx - 1; x++) {
@@ -112,13 +117,13 @@ export function upsample(values: Float32Array, nx: number, ny: number, factor: n
   return fine;
 }
 
-export function buildField(grid: CellGrid, lst: readonly number[], { factor = 4, blur = 6 }: FieldOptions = {}): Field {
+export function buildField(grid: CellGrid, lst: readonly number[], { factor = 4, blur = 6, valuesOnly = false }: FieldOptions = {}): Field {
   const { nx, ny } = grid;
   const values = upsample(fillEmpty(rasterize(grid, lst), nx, ny), nx, ny, factor);
   const fx = nx * factor;
   const fy = ny * factor;
   if (blur > 0) blur2({ data: values, width: fx, height: fy }, blur);
-  return { grid, factor, fx, fy, values, coverage: upsample(coverageOf(grid), nx, ny, factor) };
+  return { grid, factor, fx, fy, values, coverage: upsample(coverageOf(grid, 6, valuesOnly ? lst : undefined), nx, ny, factor) };
 }
 
 /** Below this coverage a point is off the data: the smoothed values there are only the fill that leans on the edge. */

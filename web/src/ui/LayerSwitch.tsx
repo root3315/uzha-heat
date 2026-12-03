@@ -1,85 +1,215 @@
-import type { NightGrid } from '../data/night';
-import { periodText } from '../domain/dataTexts';
-import { legendClasses, type MapLayer, type MapOverlay } from '../domain/layers';
+import { useEffect, useId, useRef, useState } from 'react';
+import { isPhysicsLayer, LAYER_SPECS, legendClasses, type MapLayer, type MapOverlay, type MenuGroup } from '../domain/layers';
+import type { Locale } from '../i18n/locale';
+import type { PhysicsSolve } from './cityPhysics';
+import { DATA_STATUS_TEXTS } from './dataStatus.texts';
 import { LAYER_TEXTS } from './layers.texts';
 import { useFormats, useLocale } from './locale';
 
-interface LayerSwitchProps {
-  layers: readonly MapLayer[];
+function StatusChip({ layer }: { layer: MapLayer }) {
+  const status = LAYER_SPECS[layer].status;
+  return <span className={`status status--${status}`}>{DATA_STATUS_TEXTS[useLocale()].status[status]}</span>;
+}
+
+const Chevron = ({ className }: { className: string }) => (
+  <svg className={className} width="10" height="6" viewBox="0 0 10 6" aria-hidden="true">
+    <path d="M1 1l4 4 4-4" />
+  </svg>
+);
+
+interface LayerMenuProps {
+  menu: readonly MenuGroup[];
   layer: MapLayer;
   onChange(layer: MapLayer): void;
-  /** On a phone a select in the chip row; elsewhere a row of pills on the map. */
+  /** On a phone a grouped select in the chip row; elsewhere a button on the map that opens the grouped list. */
   compact: boolean;
 }
 
-/** Which quantity the map colours: the surface temperature, where the sunlight goes, or the night. */
-export function LayerSwitch({ layers, layer, onChange, compact }: LayerSwitchProps) {
+/** Which quantity the map colours, by group (app-spec 10.2): what the satellites saw, what the model gives, the urban form. */
+export function LayerMenu({ menu, layer, onChange, compact }: LayerMenuProps) {
   const t = LAYER_TEXTS[useLocale()];
-  if (layers.length < 2) return null;
+  if (menu.flatMap((group) => group.items).length < 2) return null;
   if (compact) {
     return (
       <label className="city-switcher">
         <span className="visually-hidden">{t.switchLabel}</span>
         <select value={layer} onChange={(event) => onChange(event.target.value as MapLayer)}>
-          {layers.map((key) => (
-            <option key={key} value={key}>
-              {t.short[key]}
-            </option>
+          {menu.map((group) => (
+            <optgroup key={group.group} label={t.groups[group.group]}>
+              {group.items.map(({ layer: key, blocked }) => (
+                <option key={key} value={key} disabled={blocked !== null}>
+                  {blocked ? `${t.short[key]} (${t.unavailable})` : t.short[key]}
+                </option>
+              ))}
+            </optgroup>
           ))}
         </select>
-        <svg className="city-switcher__chevron" width="10" height="6" viewBox="0 0 10 6" aria-hidden="true">
-          <path d="M1 1l4 4 4-4" />
-        </svg>
+        <Chevron className="city-switcher__chevron" />
       </label>
     );
   }
+  return <LayerPopover menu={menu} layer={layer} onChange={onChange} />;
+}
+
+function LayerPopover({ menu, layer, onChange }: Omit<LayerMenuProps, 'compact'>) {
+  const t = LAYER_TEXTS[useLocale()];
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const listId = useId();
+  const name = useId();
+
+  // Closes on a click elsewhere and on Escape, which hands the focus back to the button.
+  useEffect(() => {
+    if (!open) return;
+    const onPointer = (event: PointerEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setOpen(false);
+      buttonRef.current?.focus();
+    };
+    document.addEventListener('pointerdown', onPointer);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onPointer);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
   return (
-    <div className="map-layers" role="group" aria-label={t.switchLabel}>
-      {layers.map((key) => (
-        <button key={key} type="button" className="pill pill--small" aria-pressed={layer === key} title={t.name[key]} onClick={() => onChange(key)}>
-          {t.short[key]}
-        </button>
-      ))}
+    <div ref={rootRef} className="map-layers">
+      <button
+        ref={buttonRef}
+        type="button"
+        className="pill pill--small map-layers__button"
+        aria-expanded={open}
+        aria-controls={listId}
+        onClick={() => setOpen(!open)}
+      >
+        <span className="map-layers__label">{t.menuButton}</span>
+        {t.short[layer]}
+        <Chevron className="map-layers__chevron" />
+      </button>
+      {open && (
+        <div id={listId} className="map-layers__list" role="group" aria-label={t.switchLabel}>
+          {menu.map((group) => {
+            const blocked = group.items.some((item) => item.blocked !== null);
+            return (
+              <fieldset key={group.group} className="map-layers__group">
+                <legend className="map-layers__heading">{t.groups[group.group]}</legend>
+                {group.items.map((item) => (
+                  <label key={item.layer} className={`map-layers__item${item.blocked ? ' is-blocked' : ''}`}>
+                    <input
+                      type="radio"
+                      name={name}
+                      value={item.layer}
+                      checked={layer === item.layer}
+                      disabled={item.blocked !== null}
+                      onChange={() => {
+                        onChange(item.layer);
+                        setOpen(false);
+                      }}
+                    />
+                    <span className="map-layers__name">{t.short[item.layer]}</span>
+                    <StatusChip layer={item.layer} />
+                  </label>
+                ))}
+                {blocked && <p className="map-layers__reason">{t.noPhysics}</p>}
+              </fieldset>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
 
 interface LayerKeyProps {
-  overlay: MapOverlay;
-  /** Local hour of the Landsat overpass the energy balance is for. */
+  layer: MapLayer;
+  /** What is drawn; null while it is being worked out. */
+  overlay: MapOverlay | null;
+  physics: PhysicsSolve;
+  /** Local hour of the Landsat overpass the balance is for. */
   hour: number;
-  night: NightGrid | null;
+  /** Period of the layer's data, in the reader's language. */
+  period: string;
+  opacity: number;
+  onOpacity(opacity: number): void;
 }
 
-/** The legend of an extra layer: its name and unit, its steps in their colours, and one line on what it means. */
-export function LayerKey({ overlay, hour, night }: LayerKeyProps) {
+const unitOf = (layer: MapLayer, locale: Locale): string => {
+  const t = LAYER_TEXTS[locale];
+  return layer === 'hw' ? t.hwUnit : t.units[LAYER_SPECS[layer].unit];
+};
+
+/** One line on where the values come from; for the physics, how many cells were solved here and how long it took. */
+function sourceLine(layer: MapLayer, physics: PhysicsSolve, period: string, locale: Locale, formatNumber: (v: number, d?: number) => string): string {
+  const t = LAYER_TEXTS[locale];
+  const { source } = LAYER_SPECS[layer];
+  const base = t.source[source](period);
+  if (source !== 'physics' || physics.status !== 'ready') return base;
+  const { cells, ms } = physics.solved;
+  return `${base}: ${t.solved(formatNumber(cells.tModel.length, 0), formatNumber(ms / 1000, 1))}`;
+}
+
+/**
+ * The key of the layer on the map: its name, unit and status; its steps in their colours; how it is made and where it
+ * comes from; and how strongly it is drawn. While the physics is solved it says so instead of the steps.
+ */
+export function LayerKey({ layer, overlay, physics, hour, period, opacity, onOpacity }: LayerKeyProps) {
   const locale = useLocale();
   const t = LAYER_TEXTS[locale];
   const { formatNumber, formatDeg } = useFormats();
-  const isNight = overlay.kind === 'pixels';
-  const value = (v: number) => (isNight ? formatDeg(v, 0) : formatNumber(v, 0));
-  const classes = legendClasses(overlay.layer, overlay.levels);
+  const opacityId = useId();
+  const { unit } = LAYER_SPECS[layer];
+  const digits = overlay?.scale.digits ?? 0;
+  const value = (v: number) => (unit === 'celsius' || unit === 'kelvin' ? formatDeg(v, digits) : formatNumber(v, digits));
   const label = (from: number | null, to: number | null) => {
     if (from === null && to !== null) return t.below(value(to));
     if (to === null && from !== null) return t.above(value(from));
     return `${value(from ?? 0)}–${value(to ?? 0)}`;
   };
-  const note = overlay.kind === 'pixels' ? t.nightExplain(periodText(night?.period ?? '', locale)) : t.explain[overlay.layer](hour);
+  const waiting = isPhysicsLayer(layer) && physics.status !== 'ready';
   return (
     <div className="layer-key">
       <p className="layer-key__title">
-        {t.name[overlay.layer]}
-        {!isNight && <span className="layer-key__unit">{t.perSquareMetre}</span>}
+        {t.name[layer]}
+        <span className="layer-key__unit">{unitOf(layer, locale)}</span>
+        <StatusChip layer={layer} />
       </p>
-      <ol className="layer-key__steps">
-        {classes.map(({ colour, from, to }) => (
-          <li key={colour} title={label(from, to)}>
-            <span className="layer-key__swatch" style={{ background: `var(--t${colour})`, opacity: `var(--o${colour})` }} />
-            <span className="layer-key__tick num">{from === null ? '' : value(from)}</span>
-          </li>
-        ))}
-      </ol>
-      <p className="layer-key__note">{note}</p>
+      {waiting ? (
+        <p className="layer-key__state" role="status">
+          {physics.status === 'failed' ? t.failed : t.computing}
+        </p>
+      ) : (
+        overlay && (
+          <ol className="layer-key__steps">
+            {legendClasses(overlay.scale).map(({ colour, from, to }) => (
+              <li key={`${colour}-${from}`} title={label(from, to)}>
+                <span className="layer-key__swatch" style={{ background: `var(--t${colour})`, opacity: `calc(var(--o${colour}) * ${opacity})` }} />
+                <span className="layer-key__tick num">{from === null ? '' : value(from)}</span>
+              </li>
+            ))}
+          </ol>
+        )
+      )}
+      <p className="layer-key__note">{t.note[layer](hour)}</p>
+      <p className="layer-key__source">{sourceLine(layer, physics, period, locale, formatNumber)}</p>
+      <div className="layer-key__opacity">
+        <label htmlFor={opacityId}>{t.opacity}</label>
+        <input
+          id={opacityId}
+          type="range"
+          min={0.2}
+          max={1}
+          step={0.05}
+          value={opacity}
+          aria-valuetext={`${Math.round(opacity * 100)}%`}
+          onChange={(event) => onOpacity(Number(event.target.value))}
+        />
+      </div>
     </div>
   );
 }

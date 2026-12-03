@@ -3,7 +3,8 @@ import type { GroundImage, LandCover } from '../data/landcover';
 import { loadLandCover, loadNight, loadPhoto } from '../data/load';
 import type { NightGrid } from '../data/night';
 import type { CityModel } from '../domain/cityModel';
-import { fluxContours, isFluxLayer, nightPixels, type FluxLayer, type MapLayer, type MapOverlay } from '../domain/layers';
+import { cellContours, LAYER_SPECS, nightPixels, type MapLayer, type MapOverlay } from '../domain/layers';
+import type { PhysicsCells } from '../domain/physicsLayers';
 import type { LayerReply, LayerRequest } from './layer.worker';
 
 /** Past this the worker is taken as lost and the page draws the layer itself. */
@@ -24,7 +25,7 @@ function layerWorker(): Worker | null {
 }
 
 /** The contours from the worker; null when there is none to ask or it failed, and the page computes them itself. */
-function contoursInWorker(model: CityModel, values: number[], layer: FluxLayer): Promise<MapOverlay | null> {
+function contoursInWorker(model: CityModel, values: number[], layer: MapLayer): Promise<MapOverlay | null> {
   const target = layerWorker();
   if (!target) return Promise.resolve(null);
   const id = ++nextRequest;
@@ -60,21 +61,28 @@ function contoursInWorker(model: CityModel, values: number[], layer: FluxLayer):
 /** One drawing per city and layer for the whole page: switching back to a layer is instant. */
 const overlays = new WeakMap<CityModel, Map<MapLayer, Promise<MapOverlay | null>>>();
 
-function overlayOf(model: CityModel, layer: MapLayer, night: NightGrid | null): Promise<MapOverlay | null> {
-  if (layer === 'lst' || (layer === 'night' && !night)) return Promise.resolve(null);
+/** The values per cell a layer is drawn from; null when they are not in (yet), or the layer is not drawn from cells. */
+function cellValues(model: CityModel, layer: MapLayer, physics: PhysicsCells | null): number[] | null {
+  const { field, source } = LAYER_SPECS[layer];
+  if (field) return physics ? Array.from(physics[field]) : null;
+  if (source === 'energy') return model.detail.cells.energy?.[layer as 'h' | 'le' | 'g'] ?? null;
+  return null;
+}
+
+function overlayOf(model: CityModel, layer: MapLayer, night: NightGrid | null, physics: PhysicsCells | null): Promise<MapOverlay | null> {
+  const values = layer === 'night' ? null : cellValues(model, layer, physics);
+  // Not kept while its data is missing: the night file or the physics may come in a moment later.
+  if (layer === 'night' ? !night : !values) return Promise.resolve(null);
   const byLayer = overlays.get(model) ?? new Map<MapLayer, Promise<MapOverlay | null>>();
   overlays.set(model, byLayer);
   let pending = byLayer.get(layer);
   if (!pending) {
-    if (night && layer === 'night') pending = Promise.resolve(nightPixels(night));
-    else if (isFluxLayer(layer)) {
-      const values = model.detail.cells.energy?.[layer];
-      pending = values
-        ? contoursInWorker(model, values, layer).then((overlay) => overlay ?? fluxContours(model.grid, values, layer))
-        : Promise.resolve(null);
-    } else pending = Promise.resolve(null);
+    const drawn: Promise<MapOverlay | null> =
+      night && layer === 'night'
+        ? Promise.resolve(nightPixels(night))
+        : contoursInWorker(model, values ?? [], layer).then((overlay) => overlay ?? cellContours(model.grid, values ?? [], layer));
     // A layer that fails to draw shows the temperature instead, and is tried again next time rather than kept failed.
-    pending = pending.catch(() => {
+    pending = drawn.catch(() => {
       byLayer.delete(layer);
       return null;
     });
@@ -113,14 +121,14 @@ export const useLandCover = (cityId: string): LandCover | null => useCityFile(ci
 export const usePhoto = (cityId: string): GroundImage | null => useCityFile(cityId, loadPhoto);
 
 /** What the map draws for the chosen layer: null for the surface temperature, and while another layer is being drawn. */
-export function useOverlay(model: CityModel, layer: MapLayer, night: NightGrid | null): MapOverlay | null {
+export function useOverlay(model: CityModel, layer: MapLayer, night: NightGrid | null, physics: PhysicsCells | null): MapOverlay | null {
   const [state, setState] = useState<{ model: CityModel; layer: MapLayer; overlay: MapOverlay | null } | null>(null);
   useEffect(() => {
     let cancelled = false;
-    void overlayOf(model, layer, night).then((overlay) => !cancelled && setState({ model, layer, overlay }));
+    void overlayOf(model, layer, night, physics).then((overlay) => !cancelled && setState({ model, layer, overlay }));
     return () => {
       cancelled = true;
     };
-  }, [model, layer, night]);
+  }, [model, layer, night, physics]);
   return state?.model === model && state.layer === layer ? state.overlay : null;
 }
