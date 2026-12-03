@@ -22,12 +22,17 @@ export interface Fluxes {
 
 export const PHYSICS_FLUX_KEYS = ['rn', 'h', 'le', 'dqs', 'qf'] as const satisfies readonly (keyof Fluxes)[];
 
+/** [low, high] spread of a term over the bootstrap refits of the parameters, °C; the estimate may lie outside it. */
+export type Spread = [number, number];
+
 export interface PhysicsBudget {
   /** City minus ring, mean surface temperature, °C. */
   observed: number;
-  groups: { id: string; contribution: number }[];
+  /** `range`: the group's spread over the refits; null or absent in a file without it. */
+  groups: { id: string; contribution: number; range?: Spread | null }[];
   /** Observed minus the sum of the groups. */
   other: number;
+  otherRange?: Spread | null;
   /** Observed minus modelled contrast: the part of Other where the model misses the satellite. */
   modelGap: number | null;
   /** The contrast left with every group at the ring's value: weather by height, emissivity, natural albedos. */
@@ -89,11 +94,27 @@ function parseRange(value: unknown): Range | null {
   return low <= mid && mid <= high ? { low, mid, high } : null;
 }
 
+function parseSpread(value: unknown): Spread | null {
+  if (!Array.isArray(value) || value.length !== 2 || !value.every(isNumber)) return null;
+  const [low, high] = value as Spread;
+  return low <= high ? [low, high] : null;
+}
+
 function parseBudget(value: unknown): PhysicsBudget | null {
   if (!isObject(value) || !isNumber(value.observed) || !isNumber(value.other) || !Array.isArray(value.groups)) return null;
-  const groups = value.groups.flatMap((g) => (isObject(g) && typeof g.id === 'string' && isNumber(g.contribution) ? [{ id: g.id, contribution: g.contribution }] : []));
+  const groups = value.groups.flatMap((g) =>
+    isObject(g) && typeof g.id === 'string' && isNumber(g.contribution) ? [{ id: g.id, contribution: g.contribution, range: parseSpread(g.range) }] : [],
+  );
   const sample = isObject(value.sample) && isNumber(value.sample.inside) && isNumber(value.sample.ring) ? { inside: value.sample.inside, ring: value.sample.ring } : null;
-  return { observed: value.observed, groups, other: value.other, modelGap: isNumber(value.modelGap) ? value.modelGap : null, referenceState: isNumber(value.referenceState) ? value.referenceState : null, sample };
+  return {
+    observed: value.observed,
+    groups,
+    other: value.other,
+    otherRange: parseSpread(value.otherRange),
+    modelGap: isNumber(value.modelGap) ? value.modelGap : null,
+    referenceState: isNumber(value.referenceState) ? value.referenceState : null,
+    sample,
+  };
 }
 
 function parseScenario(value: unknown): PhysicsScenario | null {

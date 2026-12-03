@@ -55,11 +55,34 @@ describe('parsePhysics', () => {
 
   it('drops malformed pieces and keeps the rest', () => {
     const p = parsePhysics({ tashkent: city }).tashkent;
-    expect(p?.budget?.groups).toEqual([{ id: 'albedo', contribution: 0.2 }]);
+    expect(p?.budget?.groups).toEqual([{ id: 'albedo', contribution: 0.2, range: null }]);
     // No treated range is fine; an unordered range drops the scenario.
     expect(p?.scenarios.map((s) => s.id)).toEqual(['cool_roofs', 'trees']);
     expect(p?.scenarios[1]?.treated).toBeNull();
     expect(p?.scenarios[1]?.settings).toEqual({});
+  });
+
+  it('reads the refit ranges of the budget, and works without them', () => {
+    const ranged = {
+      ...city,
+      budget: {
+        ...city.budget,
+        groups: [
+          { id: 'albedo', contribution: 0.2, range: [0.1, 0.3] },
+          // An estimate outside its range is kept as it is: the range is not widened to take it in.
+          { id: 'shade', contribution: -0.2, range: [-0.5, -0.3] },
+          { id: 'water', contribution: 0, range: [0.1, -0.1] },
+          { id: 'storage', contribution: 0, range: [0, 'x'] },
+        ],
+        otherRange: [0.3, 0.6],
+      },
+    };
+    const budget = parsePhysics({ tashkent: ranged }).tashkent?.budget;
+    expect(budget?.groups.map((g) => g.range)).toEqual([[0.1, 0.3], [-0.5, -0.3], null, null]);
+    expect(budget?.otherRange).toEqual([0.3, 0.6]);
+    const old = parsePhysics({ tashkent: city }).tashkent?.budget;
+    expect(old?.otherRange).toBeNull();
+    expect(old?.groups.every((g) => g.range === null)).toBe(true);
   });
 
   it('drops a city without the skill of the physics, and parts that do not parse', () => {
@@ -88,6 +111,7 @@ describe('physics.json from the pipeline', () => {
       expect(budget?.groups).toHaveLength(8);
       const explained = (budget?.groups ?? []).reduce((sum, g) => sum + g.contribution, 0);
       expect(Math.abs(explained + (budget?.other ?? NaN) - (budget?.observed ?? NaN))).toBeLessThan(0.01);
+      for (const { range } of budget?.groups ?? []) expect(!range || range[0] <= range[1]).toBe(true);
     }
   });
 });
