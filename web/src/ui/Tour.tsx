@@ -3,7 +3,7 @@ import { leadMs } from '../domain/demoCursor';
 import { TOUR, TOUR_EXIT, tourAuto, tourHref, tourProgress, tourStep, type TourStop } from '../domain/tour';
 import { mapsScanning, mapsSettled } from '../map/settle';
 import { DemoCursor } from './DemoCursor';
-import { demoCursor } from './demoCursorApi';
+import { CURSOR_KEY, demoCursor } from './demoCursorApi';
 import { prefersReducedMotion } from './hooks';
 import { useLocale } from './locale';
 import { navigate, useRoute } from './routing';
@@ -305,6 +305,7 @@ export function Tour() {
   const leave = (path: string) => {
     window.sessionStorage.removeItem(KEY);
     window.sessionStorage.removeItem(AUTO_KEY);
+    window.sessionStorage.removeItem(CURSOR_KEY);
     navigate(`${BASE}${path}`);
   };
   return (

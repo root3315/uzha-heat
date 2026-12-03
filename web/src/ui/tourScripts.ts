@@ -1,5 +1,5 @@
 import type { Map as MapLibreMap } from 'maplibre-gl';
-import { easeInOut, type Point } from '../domain/demoCursor';
+import { CORNER_BEAT_MS, CORNER_GLIDE_MS, easeInOut, type Point } from '../domain/demoCursor';
 import { TOUR_PLACE, TOUR_REFERENCE, tourAreaCorners, type TourScript } from '../domain/tour';
 import type { LonLat } from '../domain/transect';
 import { mainMapOnPage } from '../map/settle';
@@ -58,7 +58,7 @@ async function hover(alive: Alive) {
     [lon + 0.07, lat + 0.02],
   ];
   for (const point of path) {
-    if (!alive() || !(await demoCursor.moveTo(() => onMap(point), { hover: true, ms: 1000 }))) return;
+    if (!alive() || !(await demoCursor.moveTo(() => onMap(point), { hover: true, ms: 1200 }))) return;
   }
   // The heat island by the average rather than the median: the figure under the city's answer moves.
   const average = otherChoice('.figure__island');
@@ -91,7 +91,7 @@ async function marks(alive: Alive) {
   const names = ['Nukus', 'Bukhara', 'Samarkand', 'Нукус', 'Бухара', 'Самарканд'];
   const found = [...document.querySelectorAll('.country-mark')].filter((mark) => names.some((name) => mark.textContent?.startsWith(name)));
   for (const mark of found.slice(0, 3)) {
-    if (!alive() || !(await demoCursor.moveTo(mark, { hover: true, ms: 650 })) || !(await wait(300, alive))) return;
+    if (!alive() || !(await demoCursor.moveTo(mark, { hover: true, ms: 1000 })) || !(await wait(300, alive))) return;
   }
   void demoCursor.park();
 }
@@ -110,13 +110,13 @@ async function ground(alive: Alive) {
 
 /** A new section dragged across the hot west on the map, then back to the one through the hottest cells. */
 async function section(alive: Alive) {
-  if (!demoCursor.active || !(await wait(600, alive))) return;
+  if (!demoCursor.active || !(await wait(400, alive))) return;
   const start = shown('[data-tour="section"]');
   if (!start || !(await demoCursor.click(start))) return;
   const [lon, lat] = lonLat(TOUR_PLACE);
   const from: LonLat = [lon - 0.03, lat + 0.02];
   const to: LonLat = [lon + 0.08, lat - 0.015];
-  if (!(await demoCursor.drag(() => onMap(from), () => onMap(to), 1300)) || !(await wait(1300, alive))) return;
+  if (!(await demoCursor.drag(() => onMap(from), () => onMap(to), 1200)) || !(await wait(800, alive))) return;
   const back = shown('[data-tour="hottest"]:not(:disabled)');
   if (back) await demoCursor.click(back);
   void demoCursor.park();
@@ -134,7 +134,7 @@ async function rows(alive: Alive) {
 }
 
 /** The orbit of the 3D stop: how long, and where the bearing, tilt and zoom end. */
-const ORBIT_MS = 5600;
+const ORBIT_MS = 5000;
 const ORBIT_BEARING = 60;
 const ORBIT_PITCH = 58;
 const ORBIT_ZOOM_DRIFT = 0.3;
@@ -178,7 +178,7 @@ async function fly(alive: Alive) {
   const flatten = () => {
     if (button.isConnected && button.getAttribute('aria-pressed') === 'true') button.click();
   };
-  if (!(await wait(300, alive))) return flatten();
+  if (!alive()) return flatten();
   if (button.getAttribute('aria-pressed') !== 'true' && !(await demoCursor.click(button))) return flatten();
   void demoCursor.park();
   if (!(await wait(TILT_MS, alive))) return flatten();
@@ -196,7 +196,7 @@ async function fly(alive: Alive) {
 /** Opens the note under the physics chart that says what Other holds. */
 async function other(alive: Alive) {
   const details = await element<HTMLDetailsElement>('.factors__other', alive);
-  if (!details || !(await wait(demoCursor.active ? 800 : 4500, alive))) return;
+  if (!details || !(await wait(demoCursor.active ? 500 : 4500, alive))) return;
   const summary = details.querySelector('summary');
   if (!details.open) await demoCursor.click(summary ?? details, { action: () => (details.open = true) });
   details.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'nearest' });
@@ -205,7 +205,7 @@ async function other(alive: Alive) {
   const toggleSummary = toggles?.querySelector('summary');
   if (toggles && toggleSummary && alive() && (await demoCursor.click(toggleSummary))) {
     const box = toggles.querySelector('input[type="checkbox"]:checked');
-    if (box && alive()) await demoCursor.click(box.closest('label') ?? box, { ms: 500 });
+    if (box && alive()) await demoCursor.click(box.closest('label') ?? box);
     // Down to Other, grown by what the group held.
     details.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
@@ -215,15 +215,15 @@ async function other(alive: Alive) {
 /** Opens the Layers menu, runs down its list so it is seen, then closes it. */
 async function menu(alive: Alive) {
   const button = await element<HTMLButtonElement>('.map-layers button[aria-expanded]', alive);
-  if (!button || !(await wait(1200, alive))) return;
+  if (!button || !(await wait(600, alive))) return;
   if (button.getAttribute('aria-expanded') !== 'true') await demoCursor.click(button);
   if (demoCursor.active) {
     const items = [...document.querySelectorAll('.map-layers__item')].slice(0, 3);
-    for (const item of items) if (!(await demoCursor.moveTo(item, { hover: true, ms: 450 }))) return;
+    for (const item of items) if (!(await demoCursor.moveTo(item, { hover: true, ms: 600 }))) return;
     // The night surface on top of the sunlight absorbed, then the two swapped.
     const top = document.querySelector<HTMLSelectElement>('.map-layers__top select');
     if (top && [...top.options].some((option) => option.value === 'night')) {
-      if (!(await demoCursor.click(top, { action: () => setSelect(top, 'night') })) || !(await wait(1200, alive))) return;
+      if (!(await demoCursor.click(top, { action: () => setSelect(top, 'night') })) || !(await wait(1000, alive))) return;
     }
   } else if (!(await wait(4500, alive))) return;
   if (button.isConnected && button.getAttribute('aria-expanded') === 'true') await demoCursor.click(button);
@@ -234,8 +234,8 @@ async function menu(alive: Alive) {
 
 /** Takes the day and night bar by its grip and slides it through a few stops, the hand going with it. */
 async function swipe(alive: Alive) {
-  if (!(await wait(800, alive))) return;
-  const stepMs = prefersReducedMotion() ? 1 : 1800;
+  if (!(await wait(600, alive))) return;
+  const stepMs = prefersReducedMotion() ? 1 : 1650;
   const to = [28, 74, 50];
   const grip = () => middle(shown('.swipe__grip') ?? shown('.swipe__bar'));
   if (demoCursor.active && !(await demoCursor.moveTo(grip))) return;
@@ -258,13 +258,14 @@ async function draw(alive: Alive) {
   }
   const button = shown('[data-tour="area"]');
   const map = mainMapOnPage();
-  if (!button || !map || !(await wait(300, alive))) return;
+  if (!button || !map || !alive()) return;
   if (!(await demoCursor.click(button))) return;
   // Framed with the reference in the countryside to its west, drawn next.
   const lons = [...corners, ...TOUR_REFERENCE].map(([lon]) => lon);
   const lats = [...corners, ...TOUR_REFERENCE].map(([, lat]) => lat);
   map.fitBounds([Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)], { padding: FRAME_PADDING_PX, duration: CAMERA_MS, easing: easeInOut });
-  if (!(await wait(CAMERA_MS, alive))) return;
+  // The hand sets off for the first corner as the camera settles, following it there.
+  if (!(await wait(CAMERA_MS * 0.7, alive))) return;
   if (!(await drawCorners(corners, alive))) return;
   // Measured against an own reference instead of the ring: Use as reference, three corners, Finish.
   const useReference = await element<HTMLElement>('.area__reference > button', alive, 3000);
@@ -277,7 +278,7 @@ async function draw(alive: Alive) {
 /** Clicks the corners of a shape on the map, then Finish. */
 async function drawCorners(corners: readonly LonLat[], alive: Alive): Promise<boolean> {
   for (const corner of corners) {
-    if (!alive() || !(await demoCursor.click(() => onMap(corner), { hover: true, ms: 380 }))) return false;
+    if (!alive() || !(await demoCursor.click(() => onMap(corner), { hover: true, ms: CORNER_GLIDE_MS, beatMs: CORNER_BEAT_MS }))) return false;
   }
   const finish = shown('.map-draw .pill--ink');
   return Boolean(finish && alive() && (await demoCursor.click(finish)));
@@ -314,9 +315,9 @@ async function slider(alive: Alive) {
 
 /** The hand passes over the export buttons, one by one, without pressing: what each would download. */
 async function exportButtons(alive: Alive) {
-  if (!demoCursor.active || !(await wait(600, alive))) return;
+  if (!demoCursor.active || !(await wait(400, alive))) return;
   for (const button of document.querySelectorAll('.panel__export-buttons button')) {
-    if (!alive() || !(await demoCursor.moveTo(button, { hover: true, ms: 550 })) || !(await wait(200, alive))) return;
+    if (!alive() || !(await demoCursor.moveTo(button, { hover: true, ms: 850 })) || !(await wait(150, alive))) return;
   }
   void demoCursor.park();
 }

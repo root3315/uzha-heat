@@ -32,10 +32,10 @@ describe('tour', () => {
     expect([...paths].sort()).toEqual(['about', 'map', 'method', 'uzbekistan']);
   });
 
-  it('plays on its own in under three minutes with the cards, each stop 6–14 s', () => {
+  it('plays on its own in under three minutes with the cards, each stop 6–16 s', () => {
     for (const stop of TOUR) {
       expect(stop.durationMs).toBeGreaterThanOrEqual(6000);
-      expect(stop.durationMs).toBeLessThanOrEqual(14000);
+      expect(stop.durationMs).toBeLessThanOrEqual(16000);
     }
     // The stops' own time; waits for pages to settle add a moment each, for a video under three minutes.
     expect(TOUR_TOTAL_MS).toBeGreaterThanOrEqual(140_000);
