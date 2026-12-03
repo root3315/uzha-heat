@@ -105,6 +105,14 @@ interface CityMapProps {
   describe(point: LonLat): string | null;
   /** The basemap finished loading tiles for the current view. */
   onIdle(): void;
+  /** The reader's own area, closed, or null. */
+  area?: readonly LonLat[] | null;
+  /** While an area is being drawn, its corners so far (maybe none); null when no area is being drawn. */
+  areaDraft?: readonly LonLat[] | null;
+  /** A click put a new corner of the area being drawn. */
+  onAreaCorner?(point: LonLat): void;
+  /** A click on the first corner, or a double-click, asks to close the area being drawn. */
+  onAreaClose?(): void;
   /** Overlays drawn over the map: chips, toolbars, hints. */
   children?: ReactNode;
 }
@@ -127,11 +135,27 @@ const HINT_MS = 2600;
 /** A found place is shown at street level, not at the whole city's zoom. */
 const FLY_ZOOM = 13;
 const TAP_TIP_MS = 2400;
+/** A click this close to a corner of the area being drawn, px, lands on it: the first closes the area. A finger is broader. */
+const CORNER_PX = 12;
+const CORNER_TOUCH_PX = 22;
 const EMPTY = { type: 'FeatureCollection' as const, features: [] };
 const FACILITY_TYPES: FacilityType[] = ['school', 'kindergarten', 'clinic', 'hospital'];
 
 const lineOf = (transect: Transect) => ({ type: 'Feature' as const, properties: {}, geometry: { type: 'LineString' as const, coordinates: transect } });
 const pointOf = (point: LonLat | null) => (point ? { type: 'Feature' as const, properties: {}, geometry: { type: 'Point' as const, coordinates: point } } : EMPTY);
+/** The area being drawn: its corners (the first marked, it closes the area) and its edges up to the pointer. */
+function areaDraftOf(corners: readonly LonLat[], pointer: LonLat | null) {
+  const line = pointer ? [...corners, pointer] : [...corners];
+  return {
+    type: 'FeatureCollection' as const,
+    features: [
+      ...(line.length > 1 ? [{ type: 'Feature' as const, properties: {}, geometry: { type: 'LineString' as const, coordinates: line } }] : []),
+      ...corners.map((coordinates, i) => ({ type: 'Feature' as const, properties: { first: i === 0 && corners.length >= 3 }, geometry: { type: 'Point' as const, coordinates } })),
+    ],
+  };
+}
+const areaOf = (area: readonly LonLat[] | null) =>
+  area && area.length >= 3 ? { type: 'Feature' as const, properties: {}, geometry: { type: 'Polygon' as const, coordinates: [[...area, area[0] as LonLat]] } } : EMPTY;
 const pointsOf = (points: LonLat[]) => ({
   type: 'FeatureCollection' as const,
   features: points.map((coordinates) => ({ type: 'Feature' as const, properties: {}, geometry: { type: 'Point' as const, coordinates } })),
@@ -211,7 +235,7 @@ function setInteractive(map: MapLibreMap, markers: Marker[], on: boolean): void 
 }
 
 export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(props, ref) {
-  const { model, view, padding, transect, drawing, place, probe, found, mode, people = false, threeD = false, ground = 'map', cover = null, photo = null, marks = NO_MARKS, overlay = null, overlayOpacity = 1 } = props;
+  const { model, view, padding, transect, drawing, place, probe, found, mode, people = false, threeD = false, ground = 'map', cover = null, photo = null, marks = NO_MARKS, overlay = null, overlayOpacity = 1, area = null, areaDraft = null } = props;
   const frameRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const labelsRef = useRef<SVGSVGElement>(null);
@@ -230,6 +254,8 @@ export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(
   const t = MAP_TEXTS[locale];
   const latest = useRef(props);
   latest.current = props;
+  /** Draws the area being drawn again, with the edge to the pointer; set once the map exists. */
+  const redrawAreaDraft = useRef<(() => void) | null>(null);
 
   useImperativeHandle(ref, () => ({
     nameAt(point, district) {
@@ -357,11 +383,25 @@ export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(
       tip.classList.add('is-on');
     };
     const hideTip = () => tip.classList.remove('is-on');
+    // The edge from the last corner of an area being drawn follows the pointer.
+    let pointer: LonLat | null = null;
+    const drawAreaDraft = () => {
+      const corners = latest.current.areaDraft;
+      if (!corners?.length) pointer = null;
+      setData(map, SOURCE.areaDraft, corners ? areaDraftOf(corners, corners.length ? pointer : null) : EMPTY);
+    };
+    redrawAreaDraft.current = drawAreaDraft;
     map.on('mousemove', (event) => {
+      if (latest.current.areaDraft) {
+        pointer = event.lngLat.toArray() as LonLat;
+        drawAreaDraft();
+      }
       if (!draft) showTip(event);
       if (coordsRef.current) coordsRef.current.textContent = formatLonLat([event.lngLat.lng, event.lngLat.lat]);
     });
     map.on('mouseout', () => {
+      pointer = null;
+      if (latest.current.areaDraft) drawAreaDraft();
       hideTip();
       if (coordsRef.current) coordsRef.current.textContent = '';
     });
@@ -408,10 +448,29 @@ export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(
         return;
       }
       if (latest.current.drawing) return;
+      const corners = latest.current.areaDraft;
+      if (corners) {
+        const reach = window.matchMedia('(pointer: coarse)').matches ? CORNER_TOUCH_PX : CORNER_PX;
+        const near = (corner: LonLat | undefined) => {
+          if (!corner) return false;
+          const at = map.project(corner);
+          return Math.hypot(at.x - event.point.x, at.y - event.point.y) < reach;
+        };
+        if (corners.length >= 3 && near(corners[0])) latest.current.onAreaClose?.();
+        // The second click of a double-click, or a second tap on the same corner, adds nothing.
+        else if (!near(corners[corners.length - 1])) latest.current.onAreaCorner?.(event.lngLat.toArray() as LonLat);
+        return;
+      }
       showTip(event);
       window.clearTimeout(tapTimer);
       tapTimer = window.setTimeout(hideTip, TAP_TIP_MS);
       latest.current.onPick(event.lngLat.toArray() as LonLat);
+    });
+
+    map.on('dblclick', (event) => {
+      if (!latest.current.areaDraft) return;
+      event.preventDefault();
+      latest.current.onAreaClose?.();
     });
 
     const onShift = (event: KeyboardEvent) => container.classList.toggle('is-shift', event.shiftKey);
@@ -426,6 +485,8 @@ export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(
       // across a language switch.
       setData(map, SOURCE.place, pointOf(latest.current.place));
       setData(map, SOURCE.probe, pointOf(latest.current.probe));
+      setData(map, SOURCE.area, areaOf(latest.current.area ?? null));
+      drawAreaDraft();
       updateLabels();
     });
 
@@ -435,6 +496,7 @@ export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(
       window.removeEventListener('keydown', onShift);
       window.removeEventListener('keyup', onShift);
       handles.forEach((marker) => marker.remove());
+      redrawAreaDraft.current = null;
       map.remove();
       mapRef.current = null;
       labelLayerRef.current = null;
@@ -730,8 +792,26 @@ export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(
   }, [threeD, model]);
 
   useEffect(() => {
-    containerRef.current?.classList.toggle('is-drawing', drawing);
-  }, [drawing]);
+    const map = mapRef.current;
+    if (map?.getSource(SOURCE.area)) setData(map, SOURCE.area, areaOf(area));
+  }, [area]);
+
+  const drawingArea = areaDraft !== null;
+  useEffect(() => {
+    if (mapRef.current?.getSource(SOURCE.areaDraft)) redrawAreaDraft.current?.();
+  }, [areaDraft]);
+
+  // While an area is drawn, a double-click closes it instead of zooming in.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    if (drawingArea) map.doubleClickZoom.disable();
+    else if (latest.current.view.interactive) map.doubleClickZoom.enable();
+  }, [drawingArea, model]);
+
+  useEffect(() => {
+    containerRef.current?.classList.toggle('is-drawing', drawing || drawingArea);
+  }, [drawing, drawingArea]);
 
   return (
     <div ref={frameRef} className="map" role="region" aria-label={t.region(cityName(model.detail.city, locale))}>

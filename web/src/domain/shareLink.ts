@@ -1,4 +1,5 @@
 import { DEFAULT_LOCALE, isLocale, type Locale } from '../i18n/locale';
+import { MAX_CORNERS } from './drawnArea';
 import type { LonLat } from './transect';
 
 /** Five decimals: about a metre, finer than a 200 m cell needs, short enough for a link. */
@@ -40,7 +41,7 @@ export function sharedViewQuery({ place, threeD, ground, locale }: SharedView): 
   if (threeD) params.set('3d', '1');
   if (ground !== 'map') params.set(GROUND, ground);
   if (locale && locale !== DEFAULT_LOCALE) params.set(LANG, locale);
-  const query = params.toString().replace('%2C', ',');
+  const query = params.toString().replace(/%2C/g, ',');
   return query ? `?${query}` : '';
 }
 
@@ -49,6 +50,29 @@ export function withLocale(search: string, locale: Locale): string {
   const params = new URLSearchParams(search);
   if (locale === DEFAULT_LOCALE) params.delete(LANG);
   else params.set(LANG, locale);
-  const query = params.toString().replace('%2C', ',');
+  const query = params.toString().replace(/%2C/g, ',');
+  return query ? `?${query}` : '';
+}
+
+const AREA = 'area';
+/** Four decimals for a drawn area's corners: about ten metres, and a link that stays short. */
+const AREA_DIGITS = 4;
+
+/** `?area=69.2401,41.2987_69.2500,41.3000_…` → the drawn area's corners; null when absent or malformed. */
+export function readSharedArea(search: string): LonLat[] | null {
+  const raw = new URLSearchParams(search).get(AREA);
+  if (!raw) return null;
+  const corners = raw.split('_').map((pair) => pair.split(',').map(Number));
+  const valid = corners.every((c) => c.length === 2 && c.every(Number.isFinite) && Math.abs(c[0] ?? 0) <= 180 && Math.abs(c[1] ?? 0) <= 90);
+  if (!valid || corners.length < 3 || corners.length > MAX_CORNERS) return null;
+  return corners.map(([lon = 0, lat = 0]) => [lon, lat]);
+}
+
+/** Any query string with the drawn area set in it, or taken out of it; everything else kept. */
+export function withArea(search: string, area: readonly LonLat[] | null): string {
+  const params = new URLSearchParams(search);
+  if (area && area.length >= 3) params.set(AREA, area.map(([lon, lat]) => `${lon.toFixed(AREA_DIGITS)},${lat.toFixed(AREA_DIGITS)}`).join('_'));
+  else params.delete(AREA);
+  const query = params.toString().replace(/%2C/g, ',');
   return query ? `?${query}` : '';
 }

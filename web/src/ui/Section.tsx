@@ -2,6 +2,7 @@ import { sectionAnswer } from '../domain/answers';
 import { causeWords } from '../domain/causes';
 import type { CityModel } from '../domain/cityModel';
 import type { Profile, Sample } from '../domain/transect';
+import type { ReactNode } from 'react';
 import type { MapMode } from '../map/CityMap';
 import { useWidth } from './hooks';
 import { formatPeople, hotFacilities, peopleInHeat, populationCaveat, sparseHeatNote } from '../domain/people';
@@ -30,6 +31,8 @@ interface SectionProps {
   quiet?: boolean;
   /** Draw the keys for causes and people here; off where the map carries them itself. */
   keys?: boolean;
+  /** More map tools in the same row, after the section's own. */
+  tools?: ReactNode;
 }
 
 const CHART_H = 196;
@@ -85,7 +88,7 @@ export function PeopleKey({ model }: { model: CityModel }) {
 }
 
 /** The cross-section under the map: one sentence, a few quiet controls and the profile itself. */
-export function Section({ model, profile, isDefault, drawing, mode, onDraw, onReset, onModeChange, people, onPeopleChange, onProbe, onPick, quiet = false, keys = true }: SectionProps) {
+export function Section({ model, profile, isDefault, drawing, mode, onDraw, onReset, onModeChange, people, onPeopleChange, onProbe, onPick, quiet = false, keys = true, tools }: SectionProps) {
   const [ref, width] = useWidth<HTMLDivElement>(900);
   const { detail } = model;
   const locale = useLocale();
@@ -117,6 +120,7 @@ export function Section({ model, profile, isDefault, drawing, mode, onDraw, onRe
               {t.people}
             </button>
           )}
+          {tools}
         </div>
       </div>
       {keys && mode === 'causes' && <CauseKey model={model} />}
