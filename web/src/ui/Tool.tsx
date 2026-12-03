@@ -53,7 +53,7 @@ import { CoverKey, GroundSwitch } from './GroundSwitch';
 import { DayNightSwipe, SwipeKeys } from './DayNightSwipe';
 import { onNightSide, SWIPE_START } from '../domain/swipe';
 import { SWIPE_TEXTS } from './swipe.texts';
-import { surfaceContoursOf, surfacePixelsOf, useLandCover, useNight, useOverlay, useOverlayDrawing, usePhoto } from './mapLayers';
+import { surfaceContoursOf, surfacePixelsOf, useLandCover, useNight, useOverlayDrawing, usePhoto } from './mapLayers';
 import { Panel } from './panel/Panel';
 import { PlaceSearch } from './PlaceSearch';
 import { WeatherSummary } from './Weather';
@@ -186,24 +186,33 @@ export function Tool({ model, cities, onCity }: ToolProps) {
   const pixelsOf = (shown: MapLayer) => shown === 'lst' && analysis.view === 'pixels';
   const { overlay: cellOverlay, drawing: cellDrawing } = useOverlayDrawing(model, shownLayer, night, physicsCells);
   const overlay = pixelsOf(shownLayer) ? surfacePixelsOf(model) : cellOverlay;
+  const nextPixels = useCallback(() => surfacePixelsOf(model), [model]);
   // While a layer is worked out the map keeps the one before and scans, never showing a bare basemap in between.
-  const solving = isPhysicsLayer(shownLayer) && (physics.status === 'idle' || physics.status === 'computing');
+  const physicsPending = physics.status === 'idle' || physics.status === 'computing';
+  const solving = isPhysicsLayer(shownLayer) && physicsPending;
   const layerPending = shownLayer !== 'lst' && (cellDrawing || solving);
   const mapOverlay = useHeldWhile(overlay, layerPending);
   // The key goes with the picture: it changes when the new layer is revealed, not when it is asked for.
   const keyLayer = useHeldWhile(layer, layerPending);
-  const solveProgress = usePhysicsProgress(detail.city.id);
-  const scanProgress = layerPending && solving ? solveProgress : null;
-  const layerStatus = layerPending ? scanNote(LAYER_TEXTS[locale].scanWord, scanProgress) : null;
   // No second layer while comparing day and night: the bar already splits the map in two.
   const top = comparing ? null : chosenTop;
-  const topCells = useOverlay(model, top ?? 'lst', night, physicsCells);
+  const { overlay: topCells, drawing: topCellsDrawing } = useOverlayDrawing(model, top ?? 'lst', night, physicsCells);
+  // A second layer being worked out scans the map as the main one does, the picture before it held meanwhile.
+  const topSolving = top !== null && isPhysicsLayer(top) && physicsPending;
+  const topPending = top !== null && top !== 'lst' && (topCellsDrawing || topSolving);
+  const solveProgress = usePhysicsProgress(detail.city.id);
+  const scanning = layerPending || topPending;
+  const scanProgress = (layerPending && solving) || (topPending && topSolving) ? solveProgress : null;
+  const layerStatus = scanning ? scanNote(LAYER_TEXTS[locale].scanWord, scanProgress) : null;
   const topOverlay = top === null ? null : top === 'lst' ? (pixelsOf('lst') ? surfacePixelsOf(model) : surfaceContoursOf(model)) : topCells;
   const topLines = top !== null && topDrawing(shownLayer, top, shownGround === 'cover') === 'lines';
-  const topLayer = useMemo<TopLayer | null>(
+  const shownTopLayer = useMemo<TopLayer | null>(
     () => (topOverlay ? { overlay: topOverlay, drawing: topLines ? 'lines' : 'fill', opacity: topOpacity } : null),
     [topOverlay, topLines, topOpacity],
   );
+  const topLayer = useHeldWhile(shownTopLayer, topPending);
+  // Its key, like the main one's, changes when the new layer is revealed.
+  const keyTop = useHeldWhile(top, topPending);
   const chooseTop = (next: MapLayer | null) => {
     choose({ top: next });
     setTopOpacity(1);
@@ -681,8 +690,9 @@ export function Tool({ model, cities, onCity }: ToolProps) {
           photo={photo}
           marks={planMarks ?? undefined}
           overlay={mapOverlay}
-          scanning={layerPending}
+          scanning={scanning}
           scanProgress={scanProgress}
+          nextPixels={shownLayer === 'lst' ? nextPixels : null}
           overlayOpacity={opacity}
           describe={describe}
           onIdle={refineName}
@@ -716,10 +726,10 @@ export function Tool({ model, cities, onCity }: ToolProps) {
           {comparing && night && <SwipeKeys model={model} night={night} hour={detail.energy?.localHour ?? 11} />}
           {/* On a wide screen the keys sit on the map, next to what they explain, and the map never changes size. On a phone
               only the layer's key does: the others go under the section. */}
-          {!comparing && (keyLayer !== 'lst' || top || pixelsOf(keyLayer) || planMarks || (shownGround === 'cover' && cover) || (!narrow && (mode === 'causes' || people))) && (
+          {!comparing && (keyLayer !== 'lst' || keyTop || pixelsOf(keyLayer) || planMarks || (shownGround === 'cover' && cover) || (!narrow && (mode === 'causes' || people))) && (
             <div className="map-legend">
               <MarksKey plan={planMarks?.length ?? 0} words={t.marksKey} />
-              {(pixelsOf(keyLayer) || top === 'lst') && <p className="layer-key__note layer-key__pixels">{analysis.view === 'pixels' ? tx.pixelsNote : tx.isothermsNote}</p>}
+              {(pixelsOf(keyLayer) || keyTop === 'lst') && <p className="layer-key__note layer-key__pixels">{analysis.view === 'pixels' ? tx.pixelsNote : tx.isothermsNote}</p>}
               {keyLayer !== 'lst' && (
                 <LayerKey
                   key={keyLayer}
@@ -732,13 +742,13 @@ export function Tool({ model, cities, onCity }: ToolProps) {
                   onOpacity={setOpacity}
                 />
               )}
-              {top && (
+              {keyTop && (
                 <LayerKey
-                  layer={top}
-                  overlay={topOverlay}
+                  layer={keyTop}
+                  overlay={topLayer?.overlay ?? null}
                   physics={physics}
                   hour={detail.energy?.localHour ?? 11}
-                  period={periodText((top === 'night' ? night?.period : detail.period.label) ?? '', locale)}
+                  period={periodText((keyTop === 'night' ? night?.period : detail.period.label) ?? '', locale)}
                   opacity={topOpacity}
                   onOpacity={setTopOpacity}
                   lines={topLines}

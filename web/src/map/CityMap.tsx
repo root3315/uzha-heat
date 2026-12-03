@@ -19,12 +19,13 @@ import type { FoundName } from '../domain/placeName';
 import type { Site } from '../domain/sites';
 import { geometryBounds } from '../domain/stats';
 import type { LonLat, Transect } from '../domain/transect';
+import { whenIdle } from '../ui/hooks';
 import { useLocale } from '../ui/locale';
 import { patternImage } from '../ui/patterns';
 import type { FacilityType } from '../data/contract';
 import type { GroundImage, LandCover } from '../data/landcover';
 import { classOf, type LabelAnchor } from '../domain/isotherms';
-import { INK_ALPHA, isInkLayer, LAYER_SPECS, type MapOverlay } from '../domain/layers';
+import { INK_ALPHA, isInkLayer, LAYER_SPECS, type MapOverlay, type PixelOverlay } from '../domain/layers';
 import { facilityImage, facilityImageId } from './facilityImages';
 import { buildingsUrl } from './buildingsData';
 import { buildingMotion, paintDelay } from './buildingRise';
@@ -36,7 +37,6 @@ import { MAP_TEXTS, type MapTexts } from './map.texts';
 import { formatLonLat } from '../domain/findPlace';
 import type { NamedPoint } from '../domain/placeName';
 import { namedPoints, nameFromBasemap, siteFromBasemap } from './placeNames';
-import { crossFade } from './crossFade';
 import { revealChange, scanLayer } from './layerScan';
 import { watchSettle } from './settle';
 import { BUILDINGS_MIN_ZOOM, GROUND_HEAT, LAYER, MAP_LINES, SOURCE, bandOpacity, buildStyle, GROUND_NO_DATA, inkColor, isolinePaint, stepColor, stepOpacity, type Ground } from './style';
@@ -123,6 +123,11 @@ interface CityMapProps {
   scanning?: boolean;
   /** How far that work has got, 0–1, when it is known; null otherwise. */
   scanProgress?: number | null;
+  /**
+   * The cell-by-cell picture the reader may switch to next (the day surface's pixels), handed to the map while the page
+   * is idle, so the switch itself has nothing to hand over. Null when there is none.
+   */
+  nextPixels?: (() => PixelOverlay) | null;
   /** How strongly the overlay's colours are drawn, 0–1, on top of what the ground allows. */
   overlayOpacity?: number;
   /** Text of the small readout under the pointer, or null where there is nothing to say. */
@@ -189,6 +194,21 @@ const pointsOf = (points: LonLat[]) => ({
 
 function setData(map: MapLibreMap, source: string, data: Parameters<GeoJSONSource['setData']>[0]): void {
   (map.getSource(source) as GeoJSONSource | undefined)?.setData(data);
+}
+
+/** What each overlay source of a map last received. */
+const sentOverlays = new WeakMap<MapLibreMap, Map<string, unknown>>();
+
+/**
+ * Sends an overlay's data to the map's worker only when it is new to that source: tens of thousands of shapes take the
+ * page half a second to hand over, so a layer, pixels or isotherms the map already holds come back at once.
+ */
+function sendOverlay(map: MapLibreMap, source: string, data: Parameters<GeoJSONSource['setData']>[0]): void {
+  const sent = sentOverlays.get(map) ?? new Map<string, unknown>();
+  sentOverlays.set(map, sent);
+  if (sent.get(source) === data || !map.getSource(source)) return;
+  sent.set(source, data);
+  setData(map, source, data);
 }
 
 /** Where the 3D view looks: from the whole-city view the hottest neighbourhood; once the reader has come close, there. */
@@ -265,7 +285,7 @@ function setInteractive(map: MapLibreMap, markers: Marker[], on: boolean): void 
 }
 
 export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(props, ref) {
-  const { model, view, padding, transect, drawing, place, probe, found, mode, people = false, threeD = false, ground = 'map', cover = null, photo = null, marks = NO_MARKS, overlay = null, scanning = false, scanProgress = null, overlayOpacity = 1, area = null, areaDraft = null, reference = null, top = null } = props;
+  const { model, view, padding, transect, drawing, place, probe, found, mode, people = false, threeD = false, ground = 'map', cover = null, photo = null, marks = NO_MARKS, overlay = null, scanning = false, scanProgress = null, nextPixels = null, overlayOpacity = 1, area = null, areaDraft = null, reference = null, top = null } = props;
   const frameRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const labelsRef = useRef<SVGSVGElement>(null);
@@ -595,10 +615,13 @@ export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(
       const show = (id: string, on: boolean) => map.getLayer(id) && map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
       if (shownOverlay.current !== undefined && shownOverlay.current !== overlay) revealChange(map);
       shownOverlay.current = overlay;
-      setData(map, SOURCE.overlayBands, contours ? contours.bands : EMPTY);
-      setData(map, SOURCE.overlayLines, contours ? contours.lines : EMPTY);
-      setData(map, SOURCE.night, pixels ? pixels.pixels : EMPTY);
-      setData(map, SOURCE.overlayGaps, contours ? contours.gaps : EMPTY);
+      // A hidden source keeps what it holds: only what is shown is sent, and only when it changed.
+      if (contours) {
+        sendOverlay(map, SOURCE.overlayBands, contours.bands);
+        sendOverlay(map, SOURCE.overlayLines, contours.lines);
+        sendOverlay(map, SOURCE.overlayGaps, contours.gaps);
+      }
+      if (pixels) sendOverlay(map, SOURCE.night, pixels.pixels);
       show(LAYER.bands, !overlay);
       show(LAYER.isolines, view.isolines && !overlay);
       show(LAYER.overlayBands, contours !== null);
@@ -629,6 +652,13 @@ export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(
       map.off('load', apply);
     };
   }, [view.isolines, view.transect, model, overlay, locale]);
+
+  // The pixels go to the source they are drawn from only while it is hidden: what the map shows is never touched.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !nextPixels || overlay?.kind === 'pixels') return undefined;
+    return whenIdle([() => map.getSource(SOURCE.night) && sendOverlay(map, SOURCE.night, nextPixels().pixels)]);
+  }, [nextPixels, overlay, model]);
 
   // After the layer's own effect, so a layer that has just been worked out is revealed by the scan's last swing.
   useEffect(() => {
@@ -689,7 +719,7 @@ export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(
     const map = mapRef.current;
     if (!map) return;
     const apply = () => {
-      if (shownMode.current !== mode) crossFade(map);
+      if (shownMode.current !== mode) revealChange(map);
       shownMode.current = mode;
       map.setLayoutProperty(LAYER.causes, 'visibility', mode === 'causes' ? 'visible' : 'none');
       if (tokensRef.current) map.setPaintProperty(LAYER.bands, 'fill-opacity', bandOpacity(tokensRef.current, mode, threeD, ground));
@@ -748,7 +778,7 @@ export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(
     const map = mapRef.current;
     if (!map) return;
     const apply = () => {
-      if (shownPeople.current !== people) crossFade(map);
+      if (shownPeople.current !== people) revealChange(map);
       shownPeople.current = people;
       map.setLayoutProperty(LAYER.people, 'visibility', people ? 'visible' : 'none');
       map.setLayoutProperty(LAYER.facilities, 'visibility', people ? 'visible' : 'none');
@@ -897,13 +927,17 @@ export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(
   }, [reference]);
 
   // The second layer: its shapes, filled or as edges; over the main layer, and under the masks while the main layer is.
+  const shownTop = useRef<MapOverlay | null | undefined>(undefined);
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
     const apply = () => {
       const tokens = tokensRef.current;
-      const shapes = top ? (top.overlay.kind === 'contours' ? top.overlay.bands : top.overlay.pixels) : EMPTY;
-      setData(map, SOURCE.top, shapes);
+      // Another second layer is a change of the picture, revealed as any layer is; its opacity is not.
+      const shown = top?.overlay ?? null;
+      if (shownTop.current !== undefined && shownTop.current !== shown) revealChange(map);
+      shownTop.current = shown;
+      if (top) sendOverlay(map, SOURCE.top, top.overlay.kind === 'contours' ? top.overlay.bands : top.overlay.pixels);
       const above = overlay?.kind === 'pixels' ? 'water' : LAYER.overlayGaps;
       map.moveLayer(LAYER.topFill, above);
       map.moveLayer(LAYER.topEdges, above);
