@@ -3490,3 +3490,60 @@ details[open]::details-content {
     display: none;
   }
 }
+
+/* The demo tour's pointer, playing on its own: above everything, never in the way of a click. */
+.demo-cursor-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+  overflow: hidden;
+}
+.demo-cursor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: 0;
+  transition: opacity 0.4s var(--ease-out);
+  will-change: transform;
+}
+.demo-cursor.is-on {
+  opacity: 1;
+}
+/* The tip of the arrow sits on the point. */
+.demo-cursor__hand {
+  margin: -4px 0 0 -6px;
+  transform-origin: 6px 4px;
+  transition: transform 0.16s var(--ease-out);
+}
+.demo-cursor__hand.is-down {
+  transform: scale(0.9);
+}
+.demo-cursor__hand svg {
+  display: block;
+  overflow: visible;
+  filter: drop-shadow(0 2px 3px rgba(18, 20, 23, 0.32));
+}
+.demo-cursor__hand path {
+  fill: var(--ink);
+  stroke: var(--paper);
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+  paint-order: stroke;
+}
+.demo-cursor__ring {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(236, 238, 235, 0.6);
+  transform: translate(-50%, -50%) scale(0.2);
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .demo-cursor-layer {
+    display: none;
+  }
+}

@@ -100,23 +100,24 @@ export function Section({ model, profile, isDefault, drawing, mode, onDraw, onRe
           <Phrase spans={sectionAnswer(profile, detail.stats.lstMean, detail.features, locale)} />
         </p>
         <div className="section__tools" hidden={quiet}>
-          <button type="button" className="pill pill--small" aria-pressed={drawing} onClick={onDraw}>
+          <button type="button" className="pill pill--small" data-tour="section" aria-pressed={drawing} onClick={onDraw}>
             {drawing ? t.drawing : t.newSection}
           </button>
           <button
             type="button"
             className="pill pill--small"
+            data-tour="hottest"
             onClick={onReset}
             disabled={isDefault}
             title={isDefault ? t.alreadyHottestTitle : t.hottestTitle}
           >
             {isDefault ? t.alreadyHottest : t.hottest}
           </button>
-          <button type="button" className="pill pill--small" aria-pressed={mode === 'causes'} onClick={() => onModeChange(mode === 'causes' ? 'temperature' : 'causes')}>
+          <button type="button" className="pill pill--small" data-tour="causes" aria-pressed={mode === 'causes'} onClick={() => onModeChange(mode === 'causes' ? 'temperature' : 'causes')}>
             {t.causesOnMap}
           </button>
           {people !== undefined && onPeopleChange && (
-            <button type="button" className="pill pill--small" aria-pressed={people} onClick={() => onPeopleChange(!people)}>
+            <button type="button" className="pill pill--small" data-tour="people" aria-pressed={people} onClick={() => onPeopleChange(!people)}>
               {t.people}
             </button>
           )}

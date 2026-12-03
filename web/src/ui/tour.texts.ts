@@ -60,6 +60,10 @@ export const TOUR_TEXTS = texts<TourWords>(
         title: 'Any cell, its own answer',
         say: 'Click any cell: its temperature against the city, and the causes the model finds for it. Sliders under the main cause ask what if.',
       },
+      fly: {
+        title: 'Over the hottest quarter in 3D',
+        say: 'One click tilts the map: every building stands at its height and takes the colour of the ground it stands on. The camera circles the city’s hottest neighbourhood.',
+      },
       causes: {
         title: 'Causes on the map',
         say: 'Hatching marks what heats each quarter, and the section from A to B shows temperature and causes along a line. Drag its ends anywhere.',
@@ -140,6 +144,10 @@ export const TOUR_TEXTS = texts<TourWords>(
       place: {
         title: 'Любой участок — свой ответ',
         say: 'Клик по участку: его температура против города и причины, которые находит модель. Ползунки под главной причиной спрашивают «а что если».',
+      },
+      fly: {
+        title: 'Над самым жарким кварталом в 3D',
+        say: 'Один клик наклоняет карту: каждый дом встаёт в свою высоту и берёт цвет земли под ним. Камера облетает самый жаркий район города.',
       },
       causes: {
         title: 'Причины на карте',

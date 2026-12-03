@@ -31,3 +31,19 @@ export function mapsSettled(): boolean {
   }
   return true;
 }
+
+/** The largest map on the page, the one a reader looks at: what the demo tour points at and flies over. */
+export function mainMapOnPage(): MapLibreMap | null {
+  let best: MapLibreMap | null = null;
+  let bestArea = 0;
+  for (const map of maps) {
+    const container = map.getContainer();
+    if (!container.isConnected) continue;
+    const { width, height } = container.getBoundingClientRect();
+    if (width * height > bestArea) {
+      best = map;
+      bestArea = width * height;
+    }
+  }
+  return best;
+}
