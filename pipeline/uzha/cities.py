@@ -63,6 +63,15 @@ CITIES = {
         bbox=(72.28, 40.70, 72.44, 40.83),
         wiki_title="Андижан",
     ),
+    "fergana": City(
+        id="fergana",
+        name="Фергана",
+        name_en="Fergana",
+        country="Узбекистан",
+        center=(71.7913, 40.3765),
+        bbox=(71.70, 40.33, 71.88, 40.46),
+        wiki_title="Фергана",
+    ),
 }
 
 
