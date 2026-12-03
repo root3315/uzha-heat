@@ -24,7 +24,8 @@ function nameOf(feature: { properties: Record<string, unknown> }, locale: Locale
   return null;
 }
 
-function namedPoints(map: MapLibreMap, locale: Locale): NamedPoint[] {
+/** Neighbourhoods and villages the basemap names in the tiles it has loaded. */
+export function namedPoints(map: MapLibreMap, locale: Locale): NamedPoint[] {
   return map.querySourceFeatures(SOURCE.basemap, { sourceLayer: 'place' }).flatMap((feature) => {
     const name = nameOf(feature, locale);
     const cls = feature.properties.class;

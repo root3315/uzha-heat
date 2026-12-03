@@ -404,3 +404,21 @@ export const GROUND_TEXTS = texts(
     },
   },
 );
+
+/** Finding a place by name or coordinates. */
+export const FIND_TEXTS = texts(
+  {
+    label: 'Find a place',
+    placeholder: 'District, school, clinic or 41.31, 69.28',
+    kinds: { district: 'district', facility: 'place', neighbourhood: 'neighbourhood', city: 'city', coordinates: 'coordinates' },
+    outside: (cities: string) => `No data there: the map covers ${cities}.`,
+    nothing: 'Nothing found. Try a district, a school, or coordinates such as 41.31, 69.28.',
+  },
+  {
+    label: 'Найти место',
+    placeholder: 'Район, школа, поликлиника или 41.31, 69.28',
+    kinds: { district: 'район', facility: 'место', neighbourhood: 'квартал', city: 'город', coordinates: 'координаты' },
+    outside: (cities) => `Там нет данных: карта охватывает ${cities}.`,
+    nothing: 'Ничего не найдено. Попробуйте район, школу или координаты вида 41.31, 69.28.',
+  },
+);

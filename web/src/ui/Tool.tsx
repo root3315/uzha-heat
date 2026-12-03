@@ -23,6 +23,7 @@ import { MapHint } from './MapHint';
 import { CoverKey, GroundSwitch } from './GroundSwitch';
 import { useLandCover, useNight, useOverlay, usePhoto } from './mapLayers';
 import { Panel } from './panel/Panel';
+import { PlaceSearch } from './PlaceSearch';
 import { WeatherSummary } from './Weather';
 import { panelContent } from './panelContent';
 import { useReadout } from './readout';
@@ -215,6 +216,13 @@ export function Tool({ model, cities, onCity }: ToolProps) {
     else downloadText(`${name}.geojson`, cellsToGeoJson(detail, model.inside), 'application/geo+json');
   };
 
+  const basemapPlaces = useCallback(() => mapRef.current?.places() ?? [], []);
+  const findPlace = (point: LonLat) => {
+    mapRef.current?.flyTo(point);
+    pick(point);
+  };
+  const openInCity = (id: string, point: LonLat | null) => onCity(id, sharedViewQuery({ place: point, threeD: false, ground: shownGround, locale }));
+  const search = <PlaceSearch detail={detail} cities={cities} basemapPlaces={basemapPlaces} onPlace={findPlace} onCity={openInCity} />;
   const switchCity = (id: string) => onCity(id, sharedViewQuery({ place: null, threeD, ground: shownGround, locale }));
   const switcher = <CitySwitcher cities={cities} currentId={detail.city.id} onChange={switchCity} />;
   // On a phone it sits in the chip row on the map, elsewhere as a third cell under the zoom buttons.
@@ -256,6 +264,7 @@ export function Tool({ model, cities, onCity }: ToolProps) {
         {!narrow && shareButton}
         {!narrow && reportButton}
       </span>
+      {search}
       {picked && (
         <span className="panel__back">
           <button type="button" className="pill pill--small" onClick={() => setPicked(null)}>
