@@ -8,9 +8,9 @@ export function ranking(cities: readonly CountryCity[], part: DayPart): CountryC
   return [...cities].sort((a, b) => value(b) - value(a) || a.nameEn.localeCompare(b.nameEn));
 }
 
-/** Palette step 0–6 for a heat island: 3 is about zero, warmer to the right, cooler to the left, 0.75° a step. */
+/** Palette step 0–6 for a heat island: 3 is about zero, warmer to the right, cooler to the left, 1.5° a step. */
 export function suhiStep(suhi: number): number {
-  return Math.max(0, Math.min(6, 3 + Math.round(suhi / 0.75)));
+  return Math.max(0, Math.min(6, 3 + Math.round(suhi / 1.5)));
 }
 
 /** Half-width of the shared axis of the bars, °C: the strongest value either way, at least 1°. */

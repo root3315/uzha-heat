@@ -254,6 +254,7 @@ export function CountryPage() {
         <p className="country__lead">{t.lead(country.cities.length, periodWords(country.period, locale))}</p>
         {detailed.length > 0 && <p className="country__lead">{t.detailed(detailed.map((c) => cityLabel(c, locale)).join(', '))}</p>}
         {s.mean !== null && <p className="country__summary">{t.summary(s.warmer, s.total, formatDegSigned(s.mean))}</p>}
+        {part === 'day' && country.cities.some((c) => (c.day?.suhi ?? 0) < 0) && <p className="factors__note">{t.coolNote}</p>}
         <h2 className="factors__title">{t.rankLabel}</h2>
         <ol className="country__rows">
           {rows.map((city) => (

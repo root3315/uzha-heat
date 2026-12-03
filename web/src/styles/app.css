@@ -2757,3 +2757,6 @@ summary.rest__summary:hover,
 .country-mark.is-crowded:focus-visible .country-mark__label {
   display: inline-flex;
 }
+.country__panel > .factors__title {
+  margin-top: 22px;
+}
