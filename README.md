@@ -39,6 +39,7 @@ Per city, from the published files in `web/public/data/` (made by `python -m pip
 | Termez | 0.91 | 0.9 | — | −8.5 / +0.6 | 30 |
 | Navoiy | 0.85 | 1.3 | — | −5.1 / +2.1 | 18 |
 | Jizzakh | 0.88 | 0.9 | — | +1.5 / +4.3 | 30 |
+| Guliston | 0.73 | 1.2 | — | +1.8 / +2.2 | 30 |
 
 Model: XGBoost per city, 5 folds of held-out 2 km blocks. Physics: energy balance alone, out of fold, published only where R² inside the city reaches 0.4. Heat island: country view, median of urban MODIS pixels minus a rural ring 2–10 km out, about 10:30 and 01:30; the country view holds 20 cities.
 <!-- results-table:end -->
