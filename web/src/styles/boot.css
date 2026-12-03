@@ -104,14 +104,28 @@
   background: var(--paper-2);
 }
 
-/* The map or the method opens straight on the map panel. */
-.boot[data-view='tool'] .boot__hero,
-.boot[data-view='tool'] .live__side {
+/* The map or the method opens straight on the map panel, with the panel's empty card beside it as the tool lays them. */
+.boot[data-view='tool'] .boot__hero {
   display: none;
 }
 .boot[data-view='tool'] .live {
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) var(--panel-w);
   padding-top: calc(var(--bar-h) + 10px);
+}
+.boot[data-view='tool'] .live__side {
+  border-radius: var(--radius);
+  background: var(--card);
+}
+.boot[data-view='tool'] .live__side > * {
+  display: none;
+}
+@media (max-width: 860px) {
+  .boot[data-view='tool'] .live {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .boot[data-view='tool'] .live__side {
+    display: none;
+  }
 }
 .boot[data-view='tool'] .live__face {
   height: calc(100vh - var(--bar-h) - 20px);
@@ -123,7 +137,36 @@
     font-size: 12px;
   }
 }
+/*
+ * Over a map frame until the map has drawn its heat (ui/MapVeil.tsx): the first screen's outline and line on the frame's
+ * own paper, then a slow fade, so the heat comes through it rather than popping in.
+ */
+.map-veil {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  background: var(--paper-2);
+  transition:
+    opacity var(--slow) var(--ease-out),
+    visibility 0s linear var(--slow);
+}
+.map-veil.is-gone {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+/* The map page while its city loads: the tool's own panels, empty but for quiet placeholder lines. */
+.tool--loading .tool__section {
+  min-height: clamp(120px, 22vh, 220px);
+}
+.tool--loading .tool__panel {
+  padding: 28px 24px;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .map-veil {
+    transition: none;
+  }
   .boot__outline path,
   .boot__meter.is-open span {
     animation: none;
@@ -135,4 +178,9 @@
 .boot__lines.hero__people {
   width: min(34rem, 100%);
   padding-top: 6px;
+}
+/* Over a live page the outline holds still: a breathing path repaints every frame while the city is being built. */
+.map-veil .boot__outline path {
+  animation: none;
+  opacity: 0.55;
 }

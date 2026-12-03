@@ -1,4 +1,5 @@
 import { MissingDataError, loadBoundary, loadCityBytes, parseCityBytes, type Download } from '../data/load';
+import { warmMapWorkers } from '../map/worker';
 import { assembleCityModel, citySurface, type CityModel, type CitySurface, type Outline } from '../domain/cityModel';
 import type { SurfaceReply, SurfaceRequest } from './surface.worker';
 
@@ -118,6 +119,7 @@ async function build(id: string): Promise<CityModel | null> {
   report(id, { outline: null, download: null, building: false });
   // Start the worker while the file downloads: its script loads and compiles now, not after the last byte arrives.
   surfaceWorker();
+  warmMapWorkers();
   const outlined = loadBoundary(id).then((outline) => {
     report(id, { outline });
     return outline;

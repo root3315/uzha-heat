@@ -6,6 +6,18 @@ import type { Map as MapLibreMap } from 'maplibre-gl';
  */
 const maps = new Set<MapLibreMap>();
 const busy = new Set<MapLibreMap>();
+/** Maps that have put their heat on screen at least once; the loading veil over a map waits for it. */
+const drawn = new WeakSet<MapLibreMap>();
+const drawnListeners = new Set<(map: MapLibreMap) => void>();
+
+/** The source whose first drawing counts as the map being drawn: the temperature bands. */
+const HEAT_SOURCE = 'bands';
+
+function markDrawn(map: MapLibreMap): void {
+  if (drawn.has(map)) return;
+  drawn.add(map);
+  drawnListeners.forEach((listener) => listener(map));
+}
 
 /** Follows a map from the moment it is made until it is removed; a map whose page is gone stops counting too. */
 export function watchSettle(map: MapLibreMap): void {
@@ -14,7 +26,17 @@ export function watchSettle(map: MapLibreMap): void {
   const unsettle = () => busy.add(map);
   map.on('movestart', unsettle);
   map.on('dataloading', unsettle);
-  map.on('idle', () => busy.delete(map));
+  map.on('idle', () => {
+    busy.delete(map);
+    markDrawn(map);
+  });
+  // The heat is in once its source is loaded and the next frame has drawn it; basemap tiles may still be coming.
+  const onSource = (event: { sourceId?: string; isSourceLoaded?: boolean }) => {
+    if (event.sourceId !== HEAT_SOURCE || !event.isSourceLoaded) return;
+    map.off('sourcedata', onSource);
+    map.once('render', () => markDrawn(map));
+  };
+  map.on('sourcedata', onSource);
   map.once('remove', () => {
     maps.delete(map);
     busy.delete(map);
@@ -46,4 +68,24 @@ export function mainMapOnPage(): MapLibreMap | null {
     }
   }
   return best;
+}
+
+/**
+ * Calls `onDrawn` once a map inside `frame` has drawn its heat (at once if it already has). Returns the unsubscribe.
+ */
+export function whenMapDrawn(frame: Element, onDrawn: () => void): () => void {
+  const inFrame = (map: MapLibreMap) => frame.contains(map.getContainer());
+  for (const map of maps) {
+    if (drawn.has(map) && inFrame(map)) {
+      onDrawn();
+      return () => undefined;
+    }
+  }
+  const listener = (map: MapLibreMap) => {
+    if (!inFrame(map)) return;
+    drawnListeners.delete(listener);
+    onDrawn();
+  };
+  drawnListeners.add(listener);
+  return () => drawnListeners.delete(listener);
 }
