@@ -2317,6 +2317,7 @@ summary.rest__summary:hover,
   cursor: pointer;
 }
 .plan__place:hover {
+  border-bottom-color: transparent;
   background: var(--paper-2);
 }
 .plan__rank {
@@ -2385,7 +2386,16 @@ summary.rest__summary:hover,
   cursor: pointer;
 }
 .exposure__row--button:hover {
+  border-bottom-color: transparent;
   background: var(--paper-2);
+}
+/* A row lit under the pointer is a rounded chip like the search's options, a little wider than its text. */
+.plan__place,
+.exposure__row--button {
+  width: calc(100% + 16px);
+  margin-inline: -8px;
+  padding-inline: 8px;
+  border-radius: 12px;
 }
 .exposure__rank {
   color: var(--ink-2);
@@ -2399,6 +2409,8 @@ summary.rest__summary:hover,
   display: block;
   height: 4px;
   margin-top: 4px;
+  overflow: hidden;
+  border-radius: 2px;
   background: var(--paper-2);
 }
 .exposure__bar span {
