@@ -27,6 +27,8 @@ import { methodHref, toolHref } from '../routing';
 import { CauseKey } from '../Section';
 import { LANDING_TEXTS } from './landing.texts';
 import { MiniMap } from './MiniMap';
+import { tourHref } from '../../domain/tour';
+import { TOUR_TEXTS } from '../tour.texts';
 import { countryHref } from '../routing';
 import { PROBLEM_FACTS } from './problem.texts';
 import { WeatherCompare } from '../Weather';
@@ -368,6 +370,11 @@ function Closing({ model }: { model: CityModel }) {
           <li>
             <Link className="pill" href={toolHref(detail.city.id)}>
               {t.openMap}
+            </Link>
+          </li>
+          <li>
+            <Link className="pill" href={tourHref(1, import.meta.env.BASE_URL)}>
+              {TOUR_TEXTS[locale].start}
             </Link>
           </li>
         </ul>
