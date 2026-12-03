@@ -695,11 +695,12 @@ export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(
     };
   }, [view.isolines, view.transect, model, overlay, locale]);
 
-  // The pixels go to the source they are drawn from only while it is hidden: what the map shows is never touched.
+  // The pixels go, once, to the source they are drawn from while it is still empty: what the map shows is never
+  // touched, and a source the night has used is not filled again behind the reader's back.
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !nextPixels || overlay?.kind === 'pixels') return undefined;
-    return whenIdle([() => map.getSource(SOURCE.night) && sendOverlay(map, SOURCE.night, nextPixels().pixels)]);
+    return whenIdle([() => !sentOverlays.get(map)?.has(SOURCE.night) && sendOverlay(map, SOURCE.night, nextPixels().pixels)]);
   }, [nextPixels, overlay, model]);
 
   // After the layer's own effect, so a layer that has just been worked out is revealed by the scan's last swing.
