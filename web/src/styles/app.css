@@ -3424,6 +3424,14 @@ html.has-tour {
   }
 }
 
+/* A result being worked out again stays in place, dimmed, until the new one replaces it. */
+.area-measure__result {
+  transition: opacity var(--fast) var(--ease-out);
+}
+.area-measure__result.is-stale {
+  opacity: 0.45;
+}
+
 /* Folded blocks open and close with their height, where the browser can animate to auto. */
 :root {
   interpolate-size: allow-keywords;

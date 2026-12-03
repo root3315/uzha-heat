@@ -241,6 +241,9 @@ export function Tool({ model, cities, onCity }: ToolProps) {
   );
   const hasPeople = detail.cells.pop !== undefined;
 
+  // What a tap on the panel asks for first (a place's "what if" ranges, the exposed people) is worked out ahead, idly,
+  // once the map is drawn: the tap then answers at once instead of freezing the page for a moment.
+  useEffect(() => (mapDrawn ? whenIdle([() => cityRanges(detail.cells.values), () => exposureOf(model)]) : undefined), [mapDrawn, model]);
   const profile = useMemo(() => sampleTransect(model.source, transect), [model, transect]);
   const place = useMemo(() => (picked ? cellProfile(detail, picked.cell) : null), [detail, picked]);
   const content = useMemo(
