@@ -24,11 +24,13 @@ export interface CaptionOptions {
   lineChars: number;
   /** How long the stop's title shows before its words, ms; 0 leaves the title out. */
   titleMs: number;
+  /** A stop shorter than this gives all its time to the words, ms. */
+  titleFromMs: number;
   /** A gap left before the next stop, so cues never touch across a page change, ms. */
   gapMs: number;
 }
 
-export const CAPTIONS: CaptionOptions = { lineChars: 62, titleMs: 1800, gapMs: 200 };
+export const CAPTIONS: CaptionOptions = { lineChars: 62, titleMs: 1800, titleFromMs: 10_000, gapMs: 200 };
 
 export interface DwellOptions {
   /** Reading speed, characters per second. */
@@ -47,15 +49,32 @@ export function dwellMs(title: string, say: string, options: DwellOptions = DWEL
   return Math.round(Math.min(options.maxMs, Math.max(options.minMs, options.leadMs + reading)));
 }
 
-/** The fallback schedule: when, from the first stop's start, each stop begins, and when the tour ends, ms. */
-export function fallbackSchedule(stops: readonly { title: string; say: string }[], options: DwellOptions = DWELL): { starts: number[]; end: number } {
+/** A stop as the fallback sees it: its words and, when the tour sets one, how long it plays on its own, ms. */
+export interface ScheduledStop {
+  title: string;
+  say: string;
+  durationMs?: number;
+}
+
+/** Time for a page to change and settle before a stop's own time starts, ms. */
+export const SETTLE_MS = 1500;
+
+/**
+ * The fallback schedule: when, from the first stop's start, each stop begins, and when the tour ends, ms. A stop
+ * keeps the time the tour gives it (plus the page's settling), else its reading time; all are scaled down evenly when
+ * the whole would run past `maxMs`.
+ */
+export function fallbackSchedule(stops: readonly ScheduledStop[], maxMs = Infinity, options: DwellOptions = DWELL): { starts: number[]; end: number } {
+  const dwells = stops.map((stop) => (stop.durationMs ? stop.durationMs + SETTLE_MS : dwellMs(stop.title, stop.say, options)));
+  const total = dwells.reduce((sum, dwell) => sum + dwell, 0);
+  const scale = total > maxMs ? maxMs / total : 1;
   const starts: number[] = [];
   let at = 0;
-  for (const stop of stops) {
-    starts.push(at);
-    at += dwellMs(stop.title, stop.say, options);
+  for (const dwell of dwells) {
+    starts.push(Math.round(at));
+    at += dwell * scale;
   }
-  return { starts, end: at };
+  return { starts, end: Math.round(at) };
 }
 
 /** Break a text at the space that makes its two lines most even; one line when it fits. */
@@ -120,7 +139,7 @@ export function stepCues(steps: readonly StepSpan[], options: CaptionOptions = C
     let at = step.start;
     const room = end - at;
     if (room <= 0) continue;
-    const titleMs = options.titleMs > 0 && step.title ? Math.min(options.titleMs, room / 4) : 0;
+    const titleMs = options.titleMs > 0 && step.title && room >= options.titleFromMs ? Math.min(options.titleMs, room / 4) : 0;
     if (titleMs > 0) {
       cues.push({ start: at, end: at + titleMs, text: `<b>${step.title}</b>` });
       at += titleMs;

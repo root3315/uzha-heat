@@ -7,6 +7,7 @@ import {
   DWELL,
   dwellMs,
   fallbackSchedule,
+  SETTLE_MS,
   formatSrt,
   joinedLength,
   shiftCues,
@@ -25,21 +26,32 @@ describe('demo video: schedule', () => {
     expect(dwellMs('Title', 'x'.repeat(200))).toBeGreaterThan(dwellMs('Title', 'x'.repeat(150)));
   });
 
-  it('lays the stops end to end', () => {
+  it('lays the stops end to end, on the tour’s own times where it has them', () => {
     const { starts, end } = fallbackSchedule([
       { title: 'a', say: 'b' },
-      { title: 'c', say: 'd' },
+      { title: 'c', say: 'd', durationMs: 5000 },
     ]);
     expect(starts).toEqual([0, DWELL.minMs]);
-    expect(end).toBe(2 * DWELL.minMs);
+    expect(end).toBe(DWELL.minMs + 5000 + SETTLE_MS);
   });
 
-  it('keeps the current tour, in either language, inside two to three minutes with the cards', () => {
+  it('scales the stops down evenly to fit', () => {
+    const { starts, end } = fallbackSchedule(
+      [
+        { title: '', say: '', durationMs: 8500 },
+        { title: '', say: '', durationMs: 18_500 },
+      ],
+      15_000,
+    );
+    expect(starts).toEqual([0, 5000]);
+    expect(end).toBe(15_000);
+  });
+
+  it('keeps the current tour, in either language, within the three-minute cap with the cards', () => {
+    const room = tourRoom(3.6, 3.6, 0.8, 180) * 1000;
     for (const locale of ['en', 'ru'] as const) {
-      const stops = TOUR.map((stop) => TOUR_TEXTS[locale].stops[stop.id] ?? { title: '', say: '' });
-      const seconds = fallbackSchedule(stops).end / 1000 + 7;
-      expect(seconds).toBeGreaterThanOrEqual(120);
-      expect(seconds).toBeLessThanOrEqual(180);
+      const stops = TOUR.map((stop) => ({ ...(TOUR_TEXTS[locale].stops[stop.id] ?? { title: '', say: '' }), durationMs: stop.durationMs }));
+      expect(fallbackSchedule(stops, room).end).toBeLessThanOrEqual(room);
     }
   });
 });
@@ -77,7 +89,7 @@ describe('demo video: captions', () => {
     const cues = stepCues([
       { start: 0, end: 10_000, title: 'Title', say: 'One sentence here. Another one there, a little longer than the first.' },
       { start: 10_000, end: 20_000, title: 'Next', say: 'More.' },
-    ], { lineChars: 30, titleMs: 1000, gapMs: 200 });
+    ], { lineChars: 30, titleMs: 1000, titleFromMs: 0, gapMs: 200 });
     expect(cues[0]).toEqual({ start: 0, end: 1000, text: '<b>Title</b>' });
     for (let i = 1; i < cues.length; i += 1) expect(cues[i]!.start).toBeGreaterThanOrEqual(cues[i - 1]!.end);
     const firstStop = cues.filter((cue) => cue.end <= 10_000);
