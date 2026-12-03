@@ -135,6 +135,15 @@ CITIES = {
         bbox=(68.71, 40.47, 68.82, 40.57),
         wiki_title="Гулистан",
     ),
+    "nurafshon": City(
+        id="nurafshon",
+        name="Нурафшон",
+        name_en="Nurafshon",
+        country="Узбекистан",
+        center=(69.3578, 41.0429),
+        bbox=(69.31, 40.98, 69.38, 41.07),
+        wiki_title="Нурафшон (город)",
+    ),
 }
 
 
