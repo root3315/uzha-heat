@@ -126,6 +126,15 @@ CITIES = {
         bbox=(67.76, 40.09, 67.91, 40.18),
         wiki_title="Джизак",
     ),
+    "guliston": City(
+        id="guliston",
+        name="Гулистан",
+        name_en="Guliston",
+        country="Узбекистан",
+        center=(68.7759, 40.4960),
+        bbox=(68.71, 40.47, 68.82, 40.57),
+        wiki_title="Гулистан",
+    ),
 }
 
 
