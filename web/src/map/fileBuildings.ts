@@ -46,32 +46,53 @@ interface Options {
   minZoom: number;
   temperatureAt(point: LonLat): number;
   classOf(t: number): number;
+  /** Where the camera is heading: its buildings are read at once, before the camera is there. */
+  prefetch?: LonLat;
   /** The file failed mid-way: show the basemap's buildings instead. */
   onFail(): void;
-  /** The first buildings from the file are on the map: time to hide the basemap's. */
-  onData(): void;
+  /** `count` buildings from the file are in the source, ids 0 to count − 1: time to raise them and hide the basemap's. */
+  onData(count: number): void;
+}
+
+/** A view to read: its bounds and centre. */
+interface View {
+  box: [number, number, number, number];
+  center: LonLat;
+}
+
+const WORLD: View['box'] = [-180, -90, 180, 90];
+
+function currentView(map: MapLibreMap): View {
+  const bounds = map.getBounds();
+  return { box: [bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()], center: map.getCenter().toArray() as LonLat };
 }
 
 /**
  * Keep the source filled with the buildings of the current view, read from the FlatGeobuf by HTTP range requests
- * through its spatial index. Returns the function that stops it.
+ * through its spatial index. Returns the function that stops it; what is in the source stays, for the caller to clear
+ * once the buildings have sunk.
  */
 export function followView(map: MapLibreMap, options: Options): () => void {
   let loaded: Rect | null = null;
+  /** The least the read under way will cover: its smallest square. */
+  let reading: Rect | null = null;
   let controller: AbortController | null = null;
   let timer = 0;
+  const smallest = (view: View) => viewRect(view.box, view.center, HALF_SPANS_M[HALF_SPANS_M.length - 1]);
 
-  const load = async () => {
-    if (map.getZoom() < options.minZoom) return;
-    const bounds = map.getBounds();
-    const box: [number, number, number, number] = [bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()];
-    const center = map.getCenter().toArray() as LonLat;
+  const load = async (view: View | null) => {
+    if (!view && map.getZoom() < options.minZoom) return;
+    const target = view ?? currentView(map);
+    // A read already under way for this view, like the one started before the camera got here, is let finish.
+    if (controller && covers(reading, smallest(target))) return;
+    const { box, center } = target;
     // Stop a read for a view left behind first: back over what is loaded, it would still land and replace it.
     controller?.abort();
     controller = null;
-    if (covers(loaded, viewRect(box, center, HALF_SPANS_M[HALF_SPANS_M.length - 1]))) return;
+    if (covers(loaded, smallest(target))) return;
     const current = new AbortController();
     controller = current;
+    reading = smallest(target);
     try {
       // Loaded on first use: the reader is only needed in 3D.
       const { deserialize } = await import('flatgeobuf/geojson');
@@ -86,24 +107,27 @@ export function followView(map: MapLibreMap, options: Options): () => void {
         if (!whole && halfSpan !== HALF_SPANS_M[HALF_SPANS_M.length - 1]) continue;
         loaded = rect;
         (map.getSource(options.source) as GeoJSONSource | undefined)?.setData(collection(features));
-        options.onData();
+        options.onData(features.length);
         return;
       }
     } catch {
       if (!current.signal.aborted) options.onFail();
+    } finally {
+      if (controller === current) controller = null;
     }
   };
 
   const schedule = () => {
     window.clearTimeout(timer);
-    timer = window.setTimeout(() => void load(), REFRESH_DELAY_MS);
+    timer = window.setTimeout(() => void load(null), REFRESH_DELAY_MS);
   };
   map.on('moveend', schedule);
-  schedule();
+  // The camera's destination, read whole around its centre, covers the view once the camera is there.
+  if (options.prefetch) void load({ box: WORLD, center: options.prefetch });
+  else schedule();
   return () => {
     map.off('moveend', schedule);
     window.clearTimeout(timer);
     controller?.abort();
-    (map.getSource(options.source) as GeoJSONSource | undefined)?.setData(collection([]));
   };
 }

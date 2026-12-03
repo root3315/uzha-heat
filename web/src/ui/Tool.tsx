@@ -521,6 +521,8 @@ export function Tool({ model, cities, onCity }: ToolProps) {
       aria-pressed={threeD}
       aria-label={threeD ? t.flat : t.threeD}
       title={threeD ? t.flatShort : t.threeDShort}
+      onPointerEnter={() => mapRef.current?.prepareThreeD()}
+      onFocus={() => mapRef.current?.prepareThreeD()}
       onClick={() => setThreeD(!threeD)}
     >
       3D
