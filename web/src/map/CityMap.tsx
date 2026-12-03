@@ -19,12 +19,13 @@ import type { FoundName } from '../domain/placeName';
 import type { Site } from '../domain/sites';
 import { geometryBounds } from '../domain/stats';
 import type { LonLat, Transect } from '../domain/transect';
+import { whenIdle } from '../ui/hooks';
 import { useLocale } from '../ui/locale';
 import { patternImage } from '../ui/patterns';
 import type { FacilityType } from '../data/contract';
 import type { GroundImage, LandCover } from '../data/landcover';
 import { classOf, type LabelAnchor } from '../domain/isotherms';
-import { INK_ALPHA, isInkLayer, LAYER_SPECS, type MapOverlay } from '../domain/layers';
+import { INK_ALPHA, isInkLayer, LAYER_SPECS, type MapOverlay, type PixelOverlay } from '../domain/layers';
 import { facilityImage, facilityImageId } from './facilityImages';
 import { buildingsUrl } from './buildingsData';
 import { buildingMotion, paintDelay } from './buildingRise';
@@ -36,7 +37,6 @@ import { MAP_TEXTS, type MapTexts } from './map.texts';
 import { formatLonLat } from '../domain/findPlace';
 import type { NamedPoint } from '../domain/placeName';
 import { namedPoints, nameFromBasemap, siteFromBasemap } from './placeNames';
-import { crossFade } from './crossFade';
 import { revealChange, scanLayer } from './layerScan';
 import { watchSettle } from './settle';
 import { BUILDINGS_MIN_ZOOM, GROUND_HEAT, LAYER, MAP_LINES, SOURCE, bandOpacity, buildStyle, GROUND_NO_DATA, inkColor, isolinePaint, stepColor, stepOpacity, type Ground } from './style';
@@ -123,6 +123,11 @@ interface CityMapProps {
   scanning?: boolean;
   /** How far that work has got, 0–1, when it is known; null otherwise. */
   scanProgress?: number | null;
+  /**
+   * The cell-by-cell picture the reader may switch to next (the day surface's pixels), handed to the map while the page
+   * is idle, so the switch itself has nothing to hand over. Null when there is none.
+   */
+  nextPixels?: (() => PixelOverlay) | null;
   /** How strongly the overlay's colours are drawn, 0–1, on top of what the ground allows. */
   overlayOpacity?: number;
   /** Text of the small readout under the pointer, or null where there is nothing to say. */
@@ -191,6 +196,21 @@ function setData(map: MapLibreMap, source: string, data: Parameters<GeoJSONSourc
   (map.getSource(source) as GeoJSONSource | undefined)?.setData(data);
 }
 
+/** What each overlay source of a map last received. */
+const sentOverlays = new WeakMap<MapLibreMap, Map<string, unknown>>();
+
+/**
+ * Sends an overlay's data to the map's worker only when it is new to that source: tens of thousands of shapes take the
+ * page half a second to hand over, so a layer, pixels or isotherms the map already holds come back at once.
+ */
+function sendOverlay(map: MapLibreMap, source: string, data: Parameters<GeoJSONSource['setData']>[0]): void {
+  const sent = sentOverlays.get(map) ?? new Map<string, unknown>();
+  sentOverlays.set(map, sent);
+  if (sent.get(source) === data || !map.getSource(source)) return;
+  sent.set(source, data);
+  setData(map, source, data);
+}
+
 /** Where the 3D view looks: from the whole-city view the hottest neighbourhood; once the reader has come close, there. */
 function threeDTarget(map: MapLibreMap, model: CityModel): { center: LonLat; zoom: number; overview: boolean } {
   const overview = map.getZoom() < THREE_D_ZOOM;
@@ -243,6 +263,39 @@ function handleElement(letter: string, t: MapTexts): HTMLDivElement {
   return element;
 }
 
+/** The map's own words in another language: its buttons, its scale, the gesture hint and the section's ends. */
+function retellMap(map: MapLibreMap, t: MapTexts, handles: Marker[]): void {
+  const words = t.controls;
+  map._locale = { ...map._locale, ...words };
+  const container = map.getContainer();
+  const name = (selector: string, key: string) => {
+    const element = container.querySelector(selector);
+    const text = words[key];
+    if (!element || !text) return;
+    element.setAttribute('title', text);
+    element.setAttribute('aria-label', text);
+  };
+  name('.maplibregl-ctrl-zoom-in', 'NavigationControl.ZoomIn');
+  name('.maplibregl-ctrl-zoom-out', 'NavigationControl.ZoomOut');
+  name('.maplibregl-ctrl-attrib-button', 'AttributionControl.ToggleAttribution');
+  const mac = /Mac|iPhone|iPad/.test(navigator.platform);
+  const desktop = container.querySelector('.maplibregl-desktop-message');
+  if (desktop) desktop.textContent = words[mac ? 'CooperativeGesturesHandler.MacHelpText' : 'CooperativeGesturesHandler.WindowsHelpText'] ?? '';
+  const mobile = container.querySelector('.maplibregl-mobile-message');
+  if (mobile) mobile.textContent = words['CooperativeGesturesHandler.MobileHelpText'] ?? '';
+  handles.forEach((marker, i) => {
+    const letter = t.ends[i] ?? '';
+    const element = marker.getElement();
+    element.setAttribute('aria-label', t.handle(letter));
+    const mark = element.querySelector('.handle__mark');
+    if (mark) mark.textContent = letter;
+    const hint = element.querySelector('.handle__hint');
+    if (hint) hint.textContent = t.drag;
+  });
+  // The scale redraws its unit on the next move; one now, so it does not wait for the reader to move the map.
+  map.fire('move');
+}
+
 /** MapLibre moves the marker element by its transform, so the look and the hover scale live on an inner span. */
 function markElement(mark: MapMark): HTMLButtonElement {
   const element = document.createElement('button');
@@ -265,7 +318,7 @@ function setInteractive(map: MapLibreMap, markers: Marker[], on: boolean): void 
 }
 
 export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(props, ref) {
-  const { model, view, padding, transect, drawing, place, probe, found, mode, people = false, threeD = false, ground = 'map', cover = null, photo = null, marks = NO_MARKS, overlay = null, scanning = false, scanProgress = null, overlayOpacity = 1, area = null, areaDraft = null, reference = null, top = null } = props;
+  const { model, view, padding, transect, drawing, place, probe, found, mode, people = false, threeD = false, ground = 'map', cover = null, photo = null, marks = NO_MARKS, overlay = null, scanning = false, scanProgress = null, nextPixels = null, overlayOpacity = 1, area = null, areaDraft = null, reference = null, top = null } = props;
   const frameRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const labelsRef = useRef<SVGSVGElement>(null);
@@ -470,7 +523,12 @@ export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(
     const endDraft = () => {
       if (!draft) return;
       if (draft.moved) {
+        // Only the click that ends this very drag is swallowed. The map fires none after a drag, so the flag goes once
+        // this event is over; left set, it would swallow the reader's next pick.
         suppressClickRef.current = true;
+        window.setTimeout(() => {
+          suppressClickRef.current = false;
+        }, 0);
         latest.current.onDrawingEnd();
       }
       draft = null;
@@ -556,6 +614,15 @@ export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(
     };
   }, [model]);
 
+  // Another language keeps the map as it is (its camera, its layers, its tiles): only its words change.
+  const shownLocale = useRef(locale);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || shownLocale.current === locale) return;
+    shownLocale.current = locale;
+    retellMap(map, t, markersRef.current);
+  }, [locale]);
+
   const paddingKey = `${padding.top} ${padding.right} ${padding.bottom} ${padding.left}`;
   const firstFit = useRef(true);
   useEffect(() => {
@@ -590,10 +657,13 @@ export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(
       const show = (id: string, on: boolean) => map.getLayer(id) && map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
       if (shownOverlay.current !== undefined && shownOverlay.current !== overlay) revealChange(map);
       shownOverlay.current = overlay;
-      setData(map, SOURCE.overlayBands, contours ? contours.bands : EMPTY);
-      setData(map, SOURCE.overlayLines, contours ? contours.lines : EMPTY);
-      setData(map, SOURCE.night, pixels ? pixels.pixels : EMPTY);
-      setData(map, SOURCE.overlayGaps, contours ? contours.gaps : EMPTY);
+      // A hidden source keeps what it holds: only what is shown is sent, and only when it changed.
+      if (contours) {
+        sendOverlay(map, SOURCE.overlayBands, contours.bands);
+        sendOverlay(map, SOURCE.overlayLines, contours.lines);
+        sendOverlay(map, SOURCE.overlayGaps, contours.gaps);
+      }
+      if (pixels) sendOverlay(map, SOURCE.night, pixels.pixels);
       show(LAYER.bands, !overlay);
       show(LAYER.isolines, view.isolines && !overlay);
       show(LAYER.overlayBands, contours !== null);
@@ -624,6 +694,14 @@ export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(
       map.off('load', apply);
     };
   }, [view.isolines, view.transect, model, overlay, locale]);
+
+  // The pixels go, once, to the source they are drawn from while it is still empty: what the map shows is never
+  // touched, and a source the night has used is not filled again behind the reader's back.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !nextPixels || overlay?.kind === 'pixels') return undefined;
+    return whenIdle([() => !sentOverlays.get(map)?.has(SOURCE.night) && sendOverlay(map, SOURCE.night, nextPixels().pixels)]);
+  }, [nextPixels, overlay, model]);
 
   // After the layer's own effect, so a layer that has just been worked out is revealed by the scan's last swing.
   useEffect(() => {
@@ -684,7 +762,7 @@ export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(
     const map = mapRef.current;
     if (!map) return;
     const apply = () => {
-      if (shownMode.current !== mode) crossFade(map);
+      if (shownMode.current !== mode) revealChange(map);
       shownMode.current = mode;
       map.setLayoutProperty(LAYER.causes, 'visibility', mode === 'causes' ? 'visible' : 'none');
       if (tokensRef.current) map.setPaintProperty(LAYER.bands, 'fill-opacity', bandOpacity(tokensRef.current, mode, threeD, ground));
@@ -743,7 +821,7 @@ export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(
     const map = mapRef.current;
     if (!map) return;
     const apply = () => {
-      if (shownPeople.current !== people) crossFade(map);
+      if (shownPeople.current !== people) revealChange(map);
       shownPeople.current = people;
       map.setLayoutProperty(LAYER.people, 'visibility', people ? 'visible' : 'none');
       map.setLayoutProperty(LAYER.facilities, 'visibility', people ? 'visible' : 'none');
@@ -892,13 +970,17 @@ export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(
   }, [reference]);
 
   // The second layer: its shapes, filled or as edges; over the main layer, and under the masks while the main layer is.
+  const shownTop = useRef<MapOverlay | null | undefined>(undefined);
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
     const apply = () => {
       const tokens = tokensRef.current;
-      const shapes = top ? (top.overlay.kind === 'contours' ? top.overlay.bands : top.overlay.pixels) : EMPTY;
-      setData(map, SOURCE.top, shapes);
+      // Another second layer is a change of the picture, revealed as any layer is; its opacity is not.
+      const shown = top?.overlay ?? null;
+      if (shownTop.current !== undefined && shownTop.current !== shown) revealChange(map);
+      shownTop.current = shown;
+      if (top) sendOverlay(map, SOURCE.top, top.overlay.kind === 'contours' ? top.overlay.bands : top.overlay.pixels);
       const above = overlay?.kind === 'pixels' ? 'water' : LAYER.overlayGaps;
       map.moveLayer(LAYER.topFill, above);
       map.moveLayer(LAYER.topEdges, above);

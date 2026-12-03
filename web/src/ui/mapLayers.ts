@@ -142,11 +142,6 @@ export function useOverlayDrawing(
   return { overlay: current ? state.overlay : null, drawing };
 }
 
-/** What the map draws for the chosen layer: null for the surface temperature, and while another layer is being drawn. */
-export function useOverlay(model: CityModel, layer: MapLayer, night: NightGrid | null, physics: PhysicsCells | null): MapOverlay | null {
-  return useOverlayDrawing(model, layer, night, physics).overlay;
-}
-
 const pixelsByModel = new WeakMap<CityModel, PixelOverlay>();
 const contoursByModel = new WeakMap<CityModel, ContourOverlay>();
 

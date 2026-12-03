@@ -3,7 +3,6 @@ import type { CitySummary } from '../data/contract';
 import { sourcesLine } from '../domain/answers';
 import type { CityModel } from '../domain/cityModel';
 import { cityName, periodText } from '../domain/dataTexts';
-import { cellsToCsv, cellsToGeoJson } from '../domain/exportCells';
 import { drawableLayers, isPhysicsLayer, layerMenu, topDrawing, type MapLayer } from '../domain/layers';
 import { refinePlace, type PickedPlace } from '../domain/pickedPlace';
 import { PRECISION } from '../domain/placeName';
@@ -16,7 +15,11 @@ import { readTokens } from '../map/tokens';
 import { Report } from '../report/Report';
 import { CitySwitcher } from './CitySwitcher';
 import { downloadBlob, downloadText } from './download';
-import { prefersReducedMotion, useHeldWhile, useViewport } from './hooks';
+import { exportCells } from './exportInWorker';
+import type { ExportFormat } from './export.worker';
+import { prefersReducedMotion, useHeldWhile, useViewport, whenIdle } from './hooks';
+import { cityRanges } from '../domain/whatIf';
+import { exposureOf } from './Exposure';
 import {
   readSharedAnalysis,
   readSharedArea,
@@ -53,7 +56,7 @@ import { CoverKey, GroundSwitch } from './GroundSwitch';
 import { DayNightSwipe, SwipeKeys } from './DayNightSwipe';
 import { onNightSide, SWIPE_START } from '../domain/swipe';
 import { SWIPE_TEXTS } from './swipe.texts';
-import { surfaceContoursOf, surfacePixelsOf, useLandCover, useNight, useOverlay, useOverlayDrawing, usePhoto } from './mapLayers';
+import { surfaceContoursOf, surfacePixelsOf, useLandCover, useNight, useOverlayDrawing, usePhoto } from './mapLayers';
 import { Panel } from './panel/Panel';
 import { PlaceSearch } from './PlaceSearch';
 import { WeatherSummary } from './Weather';
@@ -186,24 +189,33 @@ export function Tool({ model, cities, onCity }: ToolProps) {
   const pixelsOf = (shown: MapLayer) => shown === 'lst' && analysis.view === 'pixels';
   const { overlay: cellOverlay, drawing: cellDrawing } = useOverlayDrawing(model, shownLayer, night, physicsCells);
   const overlay = pixelsOf(shownLayer) ? surfacePixelsOf(model) : cellOverlay;
+  const nextPixels = useCallback(() => surfacePixelsOf(model), [model]);
   // While a layer is worked out the map keeps the one before and scans, never showing a bare basemap in between.
-  const solving = isPhysicsLayer(shownLayer) && (physics.status === 'idle' || physics.status === 'computing');
+  const physicsPending = physics.status === 'idle' || physics.status === 'computing';
+  const solving = isPhysicsLayer(shownLayer) && physicsPending;
   const layerPending = shownLayer !== 'lst' && (cellDrawing || solving);
   const mapOverlay = useHeldWhile(overlay, layerPending);
   // The key goes with the picture: it changes when the new layer is revealed, not when it is asked for.
   const keyLayer = useHeldWhile(layer, layerPending);
-  const solveProgress = usePhysicsProgress(detail.city.id);
-  const scanProgress = layerPending && solving ? solveProgress : null;
-  const layerStatus = layerPending ? scanNote(LAYER_TEXTS[locale].scanWord, scanProgress) : null;
   // No second layer while comparing day and night: the bar already splits the map in two.
   const top = comparing ? null : chosenTop;
-  const topCells = useOverlay(model, top ?? 'lst', night, physicsCells);
+  const { overlay: topCells, drawing: topCellsDrawing } = useOverlayDrawing(model, top ?? 'lst', night, physicsCells);
+  // A second layer being worked out scans the map as the main one does, the picture before it held meanwhile.
+  const topSolving = top !== null && isPhysicsLayer(top) && physicsPending;
+  const topPending = top !== null && top !== 'lst' && (topCellsDrawing || topSolving);
+  const solveProgress = usePhysicsProgress(detail.city.id);
+  const scanning = layerPending || topPending;
+  const scanProgress = (layerPending && solving) || (topPending && topSolving) ? solveProgress : null;
+  const layerStatus = scanning ? scanNote(LAYER_TEXTS[locale].scanWord, scanProgress) : null;
   const topOverlay = top === null ? null : top === 'lst' ? (pixelsOf('lst') ? surfacePixelsOf(model) : surfaceContoursOf(model)) : topCells;
   const topLines = top !== null && topDrawing(shownLayer, top, shownGround === 'cover') === 'lines';
-  const topLayer = useMemo<TopLayer | null>(
+  const shownTopLayer = useMemo<TopLayer | null>(
     () => (topOverlay ? { overlay: topOverlay, drawing: topLines ? 'lines' : 'fill', opacity: topOpacity } : null),
     [topOverlay, topLines, topOpacity],
   );
+  const topLayer = useHeldWhile(shownTopLayer, topPending);
+  // Its key, like the main one's, changes when the new layer is revealed.
+  const keyTop = useHeldWhile(top, topPending);
   const chooseTop = (next: MapLayer | null) => {
     choose({ top: next });
     setTopOpacity(1);
@@ -229,6 +241,9 @@ export function Tool({ model, cities, onCity }: ToolProps) {
   );
   const hasPeople = detail.cells.pop !== undefined;
 
+  // What a tap on the panel asks for first (a place's "what if" ranges, the exposed people) is worked out ahead, idly,
+  // once the map is drawn: the tap then answers at once instead of freezing the page for a moment.
+  useEffect(() => (mapDrawn ? whenIdle([() => cityRanges(detail.cells.values), () => exposureOf(model)]) : undefined), [mapDrawn, model]);
   const profile = useMemo(() => sampleTransect(model.source, transect), [model, transect]);
   const place = useMemo(() => (picked ? cellProfile(detail, picked.cell) : null), [detail, picked]);
   const content = useMemo(
@@ -397,6 +412,18 @@ export function Tool({ model, cities, onCity }: ToolProps) {
     );
   }, [detail]);
 
+  // Another language keeps the map and what is open on it; the picked place is only named again, in that language.
+  const namedIn = useRef(locale);
+  useEffect(() => {
+    if (namedIn.current === locale) return;
+    namedIn.current = locale;
+    setPicked((current) => {
+      if (!current) return current;
+      const found = mapRef.current?.nameAt(current.point, districtAt(detail, current.point)) ?? null;
+      return { ...current, title: found?.name ?? t.unnamed, precision: found?.precision ?? PRECISION.none };
+    });
+  }, [locale]);
+
   useEffect(() => {
     // With the report open, Escape is the report's: it closes the report and leaves the place picked.
     if (reporting) return undefined;
@@ -485,10 +512,18 @@ export function Tool({ model, cities, onCity }: ToolProps) {
   };
   const toggleMode = () => setMode((current) => (current === 'causes' ? 'temperature' : 'causes'));
 
-  const exportAs = (format: 'csv' | 'geojson') => {
+  // The file is built off the page; meanwhile its button says it is busy rather than the page freezing.
+  const [exporting, setExporting] = useState<ExportFormat | null>(null);
+  const exportAs = async (format: ExportFormat) => {
     const name = `uzha-${detail.city.id}-cells`;
-    if (format === 'csv') downloadText(`${name}.csv`, cellsToCsv(detail, model.inside), 'text/csv;charset=utf-8');
-    else downloadText(`${name}.geojson`, cellsToGeoJson(detail, model.inside), 'application/geo+json');
+    setExporting(format);
+    try {
+      const text = await exportCells(detail, model.inside, format);
+      if (format === 'csv') downloadText(`${name}.csv`, text, 'text/csv;charset=utf-8');
+      else downloadText(`${name}.geojson`, text, 'application/geo+json');
+    } finally {
+      setExporting(null);
+    }
   };
   // The map as the reader sees it, with a caption strip naming the city, the layer, its period and source.
   const [mapImage, setMapImage] = useState<'saving' | 'failed' | null>(null);
@@ -626,10 +661,10 @@ export function Tool({ model, cities, onCity }: ToolProps) {
       <p className="panel__export">
         <span>{t.exportAll(cityName(detail.city, locale))}</span>
         <span className="panel__export-buttons">
-          <button type="button" className="pill pill--small" onClick={() => exportAs('csv')}>
+          <button type="button" className="pill pill--small" aria-busy={exporting === 'csv'} disabled={exporting !== null} onClick={() => void exportAs('csv')}>
             CSV
           </button>
-          <button type="button" className="pill pill--small" onClick={() => exportAs('geojson')}>
+          <button type="button" className="pill pill--small" aria-busy={exporting === 'geojson'} disabled={exporting !== null} onClick={() => void exportAs('geojson')}>
             GeoJSON
           </button>
         </span>
@@ -681,8 +716,9 @@ export function Tool({ model, cities, onCity }: ToolProps) {
           photo={photo}
           marks={planMarks ?? undefined}
           overlay={mapOverlay}
-          scanning={layerPending}
+          scanning={scanning}
           scanProgress={scanProgress}
+          nextPixels={shownLayer === 'lst' ? nextPixels : null}
           overlayOpacity={opacity}
           describe={describe}
           onIdle={refineName}
@@ -716,10 +752,10 @@ export function Tool({ model, cities, onCity }: ToolProps) {
           {comparing && night && <SwipeKeys model={model} night={night} hour={detail.energy?.localHour ?? 11} />}
           {/* On a wide screen the keys sit on the map, next to what they explain, and the map never changes size. On a phone
               only the layer's key does: the others go under the section. */}
-          {!comparing && (keyLayer !== 'lst' || top || pixelsOf(keyLayer) || planMarks || (shownGround === 'cover' && cover) || (!narrow && (mode === 'causes' || people))) && (
+          {!comparing && (keyLayer !== 'lst' || keyTop || pixelsOf(keyLayer) || planMarks || (shownGround === 'cover' && cover) || (!narrow && (mode === 'causes' || people))) && (
             <div className="map-legend">
               <MarksKey plan={planMarks?.length ?? 0} words={t.marksKey} />
-              {(pixelsOf(keyLayer) || top === 'lst') && <p className="layer-key__note layer-key__pixels">{analysis.view === 'pixels' ? tx.pixelsNote : tx.isothermsNote}</p>}
+              {(pixelsOf(keyLayer) || keyTop === 'lst') && <p className="layer-key__note layer-key__pixels">{analysis.view === 'pixels' ? tx.pixelsNote : tx.isothermsNote}</p>}
               {keyLayer !== 'lst' && (
                 <LayerKey
                   key={keyLayer}
@@ -732,13 +768,13 @@ export function Tool({ model, cities, onCity }: ToolProps) {
                   onOpacity={setOpacity}
                 />
               )}
-              {top && (
+              {keyTop && (
                 <LayerKey
-                  layer={top}
-                  overlay={topOverlay}
+                  layer={keyTop}
+                  overlay={topLayer?.overlay ?? null}
                   physics={physics}
                   hour={detail.energy?.localHour ?? 11}
-                  period={periodText((top === 'night' ? night?.period : detail.period.label) ?? '', locale)}
+                  period={periodText((keyTop === 'night' ? night?.period : detail.period.label) ?? '', locale)}
                   opacity={topOpacity}
                   onOpacity={setTopOpacity}
                   lines={topLines}

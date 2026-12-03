@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react';
+import { memo, useId, useMemo, type ReactNode } from 'react';
 import { loadPhysics } from '../data/load';
 import type { CityPhysics, Spread } from '../data/physics';
 import { anyOutside, barSpan, factorChart, NEGLIGIBLE_K, residuals, strongest, whiskerSpan, type FactorChart } from '../domain/physicsFactors';
@@ -175,7 +175,7 @@ interface PhysicsFactorsProps {
 }
 
 /** The city's heat island split by physical factor, or why there is no physics for this city. */
-export function PhysicsFactors({ cityId, cityName, titled = true, excluded = NOTHING_LEFT_OUT, onToggle, stat = 'median' }: PhysicsFactorsProps) {
+export const PhysicsFactors = memo(function PhysicsFactors({ cityId, cityName, titled = true, excluded = NOTHING_LEFT_OUT, onToggle, stat = 'median' }: PhysicsFactorsProps) {
   // In the report the block has no title of its own and nothing is folded: paper has no buttons.
   const expanded = !titled;
   const titleId = useId();
@@ -183,9 +183,10 @@ export function PhysicsFactors({ cityId, cityName, titled = true, excluded = NOT
   const t = PHYSICS_FACTOR_TEXTS[locale];
   const { formatDegSigned } = useFormats();
   const state = useAsync(loadPhysics, []);
+  const physics = state.status === 'ready' ? state.data[cityId] : undefined;
+  // Worked out once per choice, not on every redraw of the panel around it (the map's scan redraws it many times).
+  const chart = useMemo(() => (physics ? factorChart(physics.budget, locale, excluded) : null), [physics, locale, excluded]);
   if (state.status !== 'ready') return null;
-  const physics = state.data[cityId];
-  const chart = physics ? factorChart(physics.budget, locale, excluded) : null;
   if (!physics || !chart) {
     return (
       <section className="factors" aria-labelledby={titleId}>
@@ -226,4 +227,4 @@ export function PhysicsFactors({ cityId, cityName, titled = true, excluded = NOT
       <p className="factors__note">{t.estimate}</p>
     </section>
   );
-}
+});

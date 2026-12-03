@@ -153,6 +153,20 @@ select {
   cursor: default;
   transform: none;
 }
+.pill[aria-busy='true'] {
+  cursor: progress;
+  animation: pill-busy 0.9s var(--ease-out) infinite alternate;
+}
+@keyframes pill-busy {
+  to {
+    opacity: 0.45;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pill[aria-busy='true'] {
+    animation: none;
+  }
+}
 
 .text-link {
   color: inherit;
@@ -3408,6 +3422,14 @@ html.has-tour {
   .map-layers__status {
     animation: none;
   }
+}
+
+/* A result being worked out again stays in place, dimmed, until the new one replaces it. */
+.area-measure__result {
+  transition: opacity var(--fast) var(--ease-out);
+}
+.area-measure__result.is-stale {
+  opacity: 0.45;
 }
 
 /* Folded blocks open and close with their height, where the browser can animate to auto. */

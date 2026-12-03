@@ -1,8 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { loadPhysics, loadSeb } from '../data/load';
 import type { PhysicsScenario } from '../data/physics';
 import type { SebCity } from '../data/seb';
-import { dialDefault, dialFrom, MEASURE_DIALS, MEASURE_IDS, withDial, type MeasureId } from '../domain/areaMeasures';
+import { dialDefault, dialFrom, MEASURE_DIALS, MEASURE_IDS, withDial, type MeasureId, type MeasureSummary } from '../domain/areaMeasures';
 import type { CityModel } from '../domain/cityModel';
 import { assumptionTexts, scenarioLabel } from '../domain/physics';
 import { AREA_MEASURE_TEXTS } from './areaMeasure.texts';
@@ -81,18 +81,22 @@ const tone = (value: number) => (value < 0 ? 'num--cool' : value > 0 ? 'num--hot
 function MeasureResult({ state }: { state: AreaMeasureState | null }) {
   const t = AREA_MEASURE_TEXTS[useLocale()];
   const { formatNumber, formatPercent, formatDegSigned } = useFormats();
+  // The last answer stays, dimmed, while the next one is solved: the block neither empties nor jumps under a slider.
+  const last = useRef<MeasureSummary | null>(null);
+  if (state?.status === 'ready') last.current = state.summary;
   // Hundredths for the small changes (the city's), tenths once a change reaches a degree.
   const deg = (v: number) => formatDegSigned(v, Math.abs(v) < 0.995 ? 2 : 1);
-  if (!state || state.status === 'computing') {
-    const progress = state && state.total > 0 ? t.computing(formatNumber(state.done, 0), formatNumber(state.total, 0)) : '';
+  const computing = !state || state.status === 'computing';
+  if (computing && !last.current) {
+    const progress = state && state.status === 'computing' && state.total > 0 ? t.computing(formatNumber(state.done, 0), formatNumber(state.total, 0)) : '';
     return (
       <p className="whatif__status" aria-live="polite">
         {progress || '…'}
       </p>
     );
   }
-  if (state.status === 'failed') return <p className="whatif__status">{t.failed}</p>;
-  const { summary } = state;
+  if (state?.status === 'failed') return <p className="whatif__status">{t.failed}</p>;
+  const summary = state?.status === 'ready' ? state.summary : (last.current as MeasureSummary);
   if (summary.solved === 0) return <p className="whatif__status">{t.noneSolved}</p>;
   if (summary.treated === null) return <p className="whatif__status">{t.nothing}</p>;
   const figures: [string, number][] = [
@@ -101,7 +105,7 @@ function MeasureResult({ state }: { state: AreaMeasureState | null }) {
     [t.city, summary.city],
   ];
   return (
-    <div aria-live="polite">
+    <div className={computing ? 'area-measure__result is-stale' : 'area-measure__result'} aria-live="polite" aria-busy={computing}>
       <dl className="area__figures">
         {figures.map(([label, value]) => (
           <div key={label}>

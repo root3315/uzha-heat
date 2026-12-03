@@ -31,6 +31,41 @@
   color: var(--ink);
 }
 
+/* While the report is put together: three quiet lines under the title, breathing; the sheet's parts then rise in. */
+.rp-opening {
+  display: grid;
+  gap: 14px;
+  padding-top: 28px;
+}
+.rp-opening span {
+  height: 14px;
+  border-radius: 7px;
+  background: var(--line);
+  animation: rp-opening 1.1s var(--ease-out) infinite alternate;
+}
+.rp-opening span:nth-child(2) {
+  width: 82%;
+  animation-delay: 120ms;
+}
+.rp-opening span:nth-child(3) {
+  width: 64%;
+  animation-delay: 240ms;
+}
+@keyframes rp-opening {
+  to {
+    opacity: 0.35;
+  }
+}
+.report__sheet > :not(.rp-head) {
+  animation: rise-in 260ms var(--ease-out) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rp-opening span,
+  .report__sheet > :not(.rp-head) {
+    animation: none;
+  }
+}
+
 /* ---------- Head ---------- */
 .rp-head {
   padding-bottom: 20px;

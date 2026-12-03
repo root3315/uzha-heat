@@ -8,12 +8,12 @@ import type { LonLat, Transect } from '../domain/transect';
 import { placeLabels } from './isothermLabels';
 import type { Locale } from '../i18n/locale';
 import { MAP_TEXTS } from './map.texts';
-import { nameFromBasemap, siteFromBasemap } from './placeNames';
+import { nameFromBasemap, sitesFromBasemap } from './placeNames';
 import { LAYER, buildStyle } from './style';
 import type { MapTokens } from './tokens';
 
 export interface ReportMap {
-  /** PNG data URL, or null when the map could not be drawn. */
+  /** The PNG as an object URL (whoever shows it revokes it), or null when the map could not be drawn. */
   image: string | null;
   /** Names for the asked points, read from the same basemap. */
   names: (FoundName | null)[];
@@ -156,11 +156,11 @@ export async function renderReportMap(
     ctx.scale(canvas.width / WIDTH, canvas.height / height);
     drawOverlay(ctx, created, model, transect, tokens, locale);
 
-    return {
-      image: canvas.toDataURL('image/png'),
-      names: points.map((point) => nameFromBasemap(created, point, districtAt(model.detail, point), locale)),
-      sites: points.map((point) => siteFromBasemap(created, point, locale)),
-    };
+    const names = points.map((point) => nameFromBasemap(created, point, districtAt(model.detail, point), locale));
+    const sites = sitesFromBasemap(created, points, locale);
+    // Encoded off the main thread: a data URL would freeze the page for the whole PNG.
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+    return { image: blob ? URL.createObjectURL(blob) : null, names, sites };
   } catch {
     return nothing(points);
   } finally {

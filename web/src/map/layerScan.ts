@@ -47,6 +47,9 @@ interface Scan {
   /** Shows the scan once the work has taken long enough to be worth showing. */
   showTimer: number;
   line: HTMLElement | null;
+  /** The trail's and the map's widths, px, read once per line: reading them every frame would force a layout per frame. */
+  trailWidth: number;
+  mapWidth: number;
   motion: Motion;
   /** Where the line stands and which way it goes. */
   x: number;
@@ -57,6 +60,8 @@ interface Scan {
   reveal: Reveal | null;
   /** The old picture while the new one is drawn and revealed, and its part the line has passed. */
   still: HTMLCanvasElement | null;
+  /** When the still picture was taken: changes asked for in the same moment share it. */
+  stillAt: number;
   behind: HTMLCanvasElement | null;
   /** The reader moved the map during the scan: the line is off, and the change comes as a plain fade. */
   moved: boolean;
@@ -66,6 +71,9 @@ interface Scan {
 }
 
 const scans = new WeakMap<MapLibreMap, Scan>();
+
+/** Changes asked for within this long of each other are one change of the picture, ms. */
+const SAME_CHANGE_MS = 50;
 
 function scanOf(map: MapLibreMap): Scan {
   let scan = scans.get(map);
@@ -77,6 +85,8 @@ function scanOf(map: MapLibreMap): Scan {
       progress: null,
       showTimer: 0,
       line: null,
+      trailWidth: 0,
+      mapWidth: 0,
       motion: 'none',
       x: TURN_MARGIN,
       dir: 1,
@@ -85,6 +95,7 @@ function scanOf(map: MapLibreMap): Scan {
       frame: 0,
       reveal: null,
       still: null,
+      stillAt: 0,
       behind: null,
       moved: false,
       cancel: null,
@@ -92,6 +103,7 @@ function scanOf(map: MapLibreMap): Scan {
     };
     scans.set(map, made);
     map.on('movestart', () => onMove(made));
+    map.on('resize', () => measureLine(made));
     map.once('remove', () => {
       finishChange(made);
       window.clearTimeout(made.showTimer);
@@ -125,16 +137,27 @@ function ensureLine(scan: Scan): HTMLElement {
   (scan.behind ?? scan.still ?? scan.map.getCanvas()).after(line);
   line.animate([{ opacity: 0 }, { opacity: 1 }], { duration: LINE_FADE_MS, easing: 'ease-out' });
   scan.line = line;
+  measureLine(scan);
   return line;
 }
 
+function measureLine(scan: Scan): void {
+  const { line } = scan;
+  if (!line) return;
+  scan.trailWidth = (line.firstElementChild as HTMLElement).offsetWidth;
+  scan.mapWidth = line.offsetWidth;
+}
+
+/** Moves the trail by its transform alone: no layout is read or changed while the page may be busy laying out the rest. */
 function place(scan: Scan, opacity = 1): void {
   const { line } = scan;
   if (!line) return;
   const trail = line.firstElementChild as HTMLElement;
-  trail.classList.toggle('is-back', scan.dir < 0);
-  trail.style.transform = `translateX(${trailLeft(scan.x, scan.dir, trail.offsetWidth, line.offsetWidth)}px)`;
-  trail.style.opacity = String(opacity);
+  const back = scan.dir < 0;
+  if (trail.classList.contains('is-back') !== back) trail.classList.toggle('is-back', back);
+  trail.style.transform = `translate3d(${trailLeft(scan.x, scan.dir, scan.trailWidth, scan.mapWidth).toFixed(1)}px, 0, 0)`;
+  const shown = String(opacity);
+  if (trail.style.opacity !== shown) trail.style.opacity = shown;
 }
 
 /** One frame of the scan: the line where the work, the pendulum or the reveal puts it. */
@@ -309,10 +332,13 @@ export function scanLayer(map: MapLibreMap, active: boolean, progress: number | 
 export function revealChange(map: MapLibreMap): void {
   if (map.isMoving()) return;
   const scan = scanOf(map);
+  // Two changes in one go (the layer and the one on top swapped): the first one's picture of the old map holds for both.
+  if (scan.still && !scan.reveal && performance.now() - scan.stillAt < SAME_CHANGE_MS) return;
   if (scan.still) afterReveal(scan);
   const still = freezeMap(map);
   if (!still) return;
   scan.still = still;
+  scan.stillAt = performance.now();
   hold(scan);
   // The new data is laid out off the main thread: hold the old picture until it is drawn; scan if that takes a while.
   const slow = window.setTimeout(() => startLine(scan), SCAN_AFTER_MS);

@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { memo, useMemo, useState, type ReactNode } from 'react';
 import type { LonLat } from '../data/contract';
 import type { CityModel } from '../domain/cityModel';
 import { districtName } from '../domain/dataTexts';
@@ -17,6 +17,18 @@ interface ExposureProps {
   onPick?: (point: LonLat) => void;
 }
 
+const exposures = new WeakMap<CityModel, ReturnType<typeof exposure>>();
+
+/** The city's exposure, worked out once per city: the panel may ask for it ahead, while the page is idle. */
+export function exposureOf(model: CityModel): ReturnType<typeof exposure> {
+  let found = exposures.get(model);
+  if (!found) {
+    found = exposure(model.detail, model.inside, model.source.cellAt);
+    exposures.set(model, found);
+  }
+  return found;
+}
+
 /** A list row: a button that opens the place on the map, or plain text where there is no map. */
 function Row({ point, label, onPick, children }: { point: LonLat; label: string; onPick?: (point: LonLat) => void; children: ReactNode }) {
   if (!onPick) return <div className="exposure__row">{children}</div>;
@@ -33,7 +45,7 @@ export function ExposureBody({ model, onPick }: ExposureProps) {
   const locale = useLocale();
   const t = EXPOSURE_TEXTS[locale];
   const { formatTemp, formatDeg, formatPercent, formatNumber } = useFormats();
-  const { people, districts, facilities } = useMemo(() => exposure(detail, model.inside, model.source.cellAt), [detail, model.inside, model.source]);
+  const { people, districts, facilities } = exposureOf(model);
   const top = districts[0]?.people ?? 1;
   const anyHot = facilities.counts.some((c) => c.hot > 0);
 
@@ -120,7 +132,7 @@ export function ExposureBody({ model, onPick }: ExposureProps) {
 }
 
 /** The city view's "who is most exposed": folded under its headline figure, opened on demand. */
-export function ExposureBlock(props: ExposureProps) {
+export const ExposureBlock = memo(function ExposureBlock(props: ExposureProps) {
   const [open, setOpen] = useState(false);
   const locale = useLocale();
   const t = EXPOSURE_TEXTS[locale];
@@ -144,4 +156,4 @@ export function ExposureBlock(props: ExposureProps) {
       )}
     </details>
   );
-}
+});

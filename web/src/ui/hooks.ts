@@ -96,3 +96,33 @@ export const prefersReducedMotion = (): boolean => window.matchMedia('(prefers-r
 export function scrollToId(id: string, instant = false): void {
   document.getElementById(id)?.scrollIntoView({ behavior: instant || prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
 }
+
+/** Past this, work asked for at an idle moment runs anyway, ms. */
+const IDLE_TIMEOUT_MS = 4000;
+
+/**
+ * Runs each task in a moment of its own when the page is idle (a timer where the browser has no idle callback), so
+ * work a reader is about to ask for is ready before the tap. Returns the cancel.
+ */
+export function whenIdle(tasks: (() => void)[]): () => void {
+  let handle = 0;
+  let cancelled = false;
+  const idle = window.requestIdleCallback ?? ((run: () => void) => window.setTimeout(run, 200));
+  const stop = window.cancelIdleCallback ?? window.clearTimeout;
+  const next = (index: number) => {
+    const task = tasks[index];
+    if (!task || cancelled) return;
+    handle = idle(
+      () => {
+        task();
+        next(index + 1);
+      },
+      { timeout: IDLE_TIMEOUT_MS },
+    );
+  };
+  next(0);
+  return () => {
+    cancelled = true;
+    stop(handle);
+  };
+}

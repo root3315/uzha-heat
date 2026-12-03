@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import type { CityDetail, FeatureMeta, TreeModel } from '../data/contract';
 import { loadTreeModel } from '../data/load';
 import { featureLabel } from '../domain/dataTexts';
@@ -193,7 +193,7 @@ function WhatIfBody({ detail, cell }: { detail: CityDetail; cell: number }) {
  * "What if" for one picked cell: two or three sliders for what can be changed here, and how the city's own model
  * moves the surface temperature. The model file is fetched the first time the block is opened.
  */
-export function WhatIfBlock({ detail, cell }: { detail: CityDetail; cell: number }) {
+export const WhatIfBlock = memo(function WhatIfBlock({ detail, cell }: { detail: CityDetail; cell: number }) {
   // Open from the start: it is the part of the panel a reader most wants to touch, and its model loads only for a place.
   const [open, setOpen] = useState(true);
   const t = WHAT_IF_TEXTS[useLocale()];
@@ -215,4 +215,4 @@ export function WhatIfBlock({ detail, cell }: { detail: CityDetail; cell: number
       )}
     </details>
   );
-}
+});
