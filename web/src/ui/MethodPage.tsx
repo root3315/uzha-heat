@@ -13,6 +13,7 @@ import { referenceIsland } from '../domain/heatIsland';
 import { assumptionTexts, budgetRows, compareSkill, orderedScenarios, scenarioLabel } from '../domain/physics';
 import { PHYSICS_TEXTS } from '../domain/physics.texts';
 import { ModelCheck } from './ModelCheck';
+import { StationCheck } from './StationCheck';
 import { islandByRingWidth, ringSpread } from '../domain/ringSensitivity';
 import type { Locale } from '../i18n/locale';
 import { useAsync } from './hooks';
@@ -380,6 +381,7 @@ export function MethodPage({ model }: { model: CityModel }) {
 
       <Robustness model={model} />
       {check && <ModisCheck check={check} />}
+      <StationCheck cityId={detail.city.id} />
 
       {detail.energy && <EnergySection energy={detail.energy} />}
       {cityPhysics && <PhysicsSection physics={cityPhysics} main={{ r2: fit.r2Cv, mae: fit.maeCv }} detail={detail} />}

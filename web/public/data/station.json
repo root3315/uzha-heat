@@ -1,0 +1,58 @@
+{
+ "format": "uzha-station-1",
+ "city": "tashkent",
+ "station": {
+  "id": "38457",
+  "name": "Tashkent",
+  "nameRu": "Ташкент",
+  "point": [
+   69.2667,
+   41.2667
+  ],
+  "elevationM": 489
+ },
+ "source": "Meteostat (NOAA ISD and national services), CC BY-NC 4.0",
+ "era5Point": [
+  69.25,
+  41.25
+ ],
+ "overpass": {
+  "airC": {
+   "n": 20,
+   "era5": 31.78,
+   "station": 32.88,
+   "bias": -1.1,
+   "mae": 1.5
+  },
+  "humidityPct": {
+   "n": 20,
+   "era5": 30.94,
+   "station": 21.75,
+   "bias": 9.19,
+   "mae": 9.35
+  },
+  "windMs": {
+   "n": 20,
+   "era5": 1.53,
+   "station": 2.4,
+   "bias": -0.87,
+   "mae": 1.15
+  }
+ },
+ "summer": {
+  "airC": {
+   "n": 6624,
+   "era5": 27.12,
+   "station": 29.79,
+   "bias": -2.67,
+   "mae": 2.74
+  },
+  "airMaxC": {
+   "n": 276,
+   "era5": 34.34,
+   "station": 36.04,
+   "bias": -1.71,
+   "mae": 1.72
+  }
+ }
+}
