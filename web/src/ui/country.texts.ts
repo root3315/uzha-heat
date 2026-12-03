@@ -16,7 +16,7 @@ export const COUNTRY_TEXTS = texts(
     summary: (warmer: number, total: number, mean: string) => `${warmer} of ${total} cities are warmer than their surroundings; on average ${mean}.`,
     rankLabel: 'Cities by heat island',
     open: 'Map 200 m',
-    noDetail: 'only 1 km',
+    detailed: (cities: string) => `${cities} also open at 200 m, with causes and measures: the marks and rows with a link.`,
     weak: 'few pixels',
     missing: 'no value',
     surface: (part: string) => `Summer surface, ${part}`,
@@ -46,7 +46,7 @@ export const COUNTRY_TEXTS = texts(
     summary: (warmer, total, mean) => `${warmer} из ${total} городов теплее своих окрестностей; в среднем ${mean}.`,
     rankLabel: 'Города по острову тепла',
     open: 'Карта 200 м',
-    noDetail: 'только 1 км',
+    detailed: (cities) => `${cities} открываются и на карте 200 м, с причинами и мерами: у этих меток и строк есть ссылка.`,
     weak: 'мало пикселей',
     missing: 'нет значения',
     surface: (part) => `Поверхность летом, ${part}`,
@@ -65,3 +65,12 @@ export const COUNTRY_TEXTS = texts(
     regionalCentre: 'областной центр',
   },
 );
+
+const RU_MONTHS: Record<string, string> = {
+  January: 'январь', February: 'февраль', March: 'март', April: 'апрель', May: 'май', June: 'июнь',
+  July: 'июль', August: 'август', September: 'сентябрь', October: 'октябрь', November: 'ноябрь', December: 'декабрь',
+};
+
+/** The file's period ("June–August 2023–2025") in the page's language. */
+export const periodWords = (period: string, locale: 'en' | 'ru'): string =>
+  locale === 'en' ? period : period.replace(/[A-Z][a-z]+/g, (month) => RU_MONTHS[month] ?? month);
