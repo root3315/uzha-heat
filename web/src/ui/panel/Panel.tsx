@@ -12,6 +12,7 @@ import { EnergyBlock } from '../Energy';
 import { CauseIcon } from '../icons';
 import { directionOf, HatchSwatch, usePatternFill } from '../patterns';
 import { Phrase } from '../Phrase';
+import { DataStatus } from '../DataStatus';
 import { PhysicsFactors } from '../PhysicsFactors';
 import { PlantingPlanBlock } from '../PlantingPlan';
 import { SurfacesBlock } from '../Surfaces';
@@ -174,6 +175,7 @@ export function Panel({ model, content, header, footer, expanded = false, onPick
 
       {content.energy && <EnergyBlock view={content.energy.view} title={content.energy.title} />}
       <AdviceBlock advice={content.advice} expanded={expanded} />
+      {content.isCity && <DataStatus model={model} open={expanded} />}
       {footer}
     </div>
   );
