@@ -108,6 +108,15 @@ CITIES = {
         bbox=(67.23, 37.20, 67.32, 37.26),
         wiki_title="Термез",
     ),
+    "navoiy": City(
+        id="navoiy",
+        name="Навои",
+        name_en="Navoiy",
+        country="Узбекистан",
+        center=(65.3734, 40.1035),
+        bbox=(65.26, 40.07, 65.43, 40.13),
+        wiki_title="Навои (город)",
+    ),
 }
 
 
