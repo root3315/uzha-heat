@@ -3131,3 +3131,10 @@ summary.rest__summary:hover,
   outline-offset: 4px;
   transition: outline-color 400ms var(--ease-out);
 }
+/* Try a measure in a drawn area: the six measures as pills that wrap, then the slider of "What if". */
+.area-measure__pick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0 14px;
+}
