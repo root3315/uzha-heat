@@ -31,7 +31,7 @@ import type { Range } from '../data/physics';
 import { assumptionTexts, orderedScenarios, scenarioLabel } from '../domain/physics';
 import { CauseIcon, FacilityIcon } from '../ui/icons';
 import { useFormats, useLocale, useTexts } from '../ui/locale';
-import { cityModel } from '../ui/models';
+import { useCityFigures } from '../ui/cityFigures';
 import { Evidence } from '../ui/panel/Panel';
 import { Ramp } from '../ui/panel/Ramp';
 import type { PanelContent } from '../ui/panelContent';
@@ -149,16 +149,6 @@ function Figure({ value, label, hot = false }: { value: string; label: string; h
   );
 }
 
-/** Every city's model for the comparison; the current one is already here, the others load once and are cached. */
-function useCityModels(cities: CitySummary[], current: CityModel): (CityModel | null)[] | null {
-  const ids = cities.map((c) => c.id).join(',');
-  const state = useAsync(
-    () => Promise.all(cities.map((c) => (c.id === current.detail.city.id ? Promise.resolve(current) : cityModel(c.id).catch(() => null)))),
-    [ids, current],
-  );
-  return state.status === 'ready' ? state.data : null;
-}
-
 /**
  * True while the browser prints. The section is drawn at the sheet's width then, not the phone's,
  * so its labels keep their size on paper; flushSync gets the new drawing in before the page is laid out.
@@ -178,8 +168,53 @@ function usePrinting(): boolean {
   return printing;
 }
 
+/**
+ * The report opens at once: its frame and the city's name show in the first frame, the report itself is worked out in
+ * the next one (hundreds of milliseconds on a phone), so the button never seems dead.
+ */
+export function Report(props: ReportProps) {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    let frame = window.requestAnimationFrame(() => {
+      frame = window.requestAnimationFrame(() => setReady(true));
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, []);
+  return ready ? <ReportSheet {...props} /> : <ReportOpening model={props.model} onClose={props.onClose} />;
+}
+
+/** The report's frame while it is being put together: the bar, the city's name and a few quiet lines. */
+function ReportOpening({ model, onClose }: Pick<ReportProps, 'model' | 'onClose'>) {
+  const t = useTexts(REPORT_TEXTS);
+  const name = cityName(model.detail.city, useLocale());
+  return createPortal(
+    <div className="report" role="dialog" aria-modal="true" aria-busy="true" aria-label={t.dialog(name)}>
+      <div className="report__bar no-print">
+        <button type="button" className="pill" onClick={onClose}>
+          {t.close}
+        </button>
+      </div>
+      <article className="report__sheet">
+        <header className="rp-head">
+          <p className="rp-kicker">
+            <span>{t.kicker}</span>
+          </p>
+          <h1 className="rp-title">{name}</h1>
+          <p className="rp-subtitle">{t.subtitle}</p>
+        </header>
+        <div className="rp-opening" aria-hidden="true">
+          <span />
+          <span />
+          <span />
+        </div>
+      </article>
+    </div>,
+    document.body,
+  );
+}
+
 /** A printable report: the city's answer, its numbers, hottest places, causes, measures, the map and the section, the method. */
-export function Report({ model, cities, transect: current, place, onClose }: ReportProps) {
+function ReportSheet({ model, cities, transect: current, place, onClose }: ReportProps) {
   const closeRef = useRef<HTMLButtonElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -206,7 +241,12 @@ export function Report({ model, cities, transect: current, place, onClose }: Rep
   const { transect, profile } = useMemo(() => reportTransect(model.source, current, model.defaultTransect), [model, current]);
   const places = useMemo(() => hottestPlaces(detail, model.inside, CANDIDATES), [detail, model.inside]);
   const crowded = useMemo(() => hotPlacesByPeople(detail, model.inside, PLACES), [detail, model.inside]);
-  const inHeat = peopleInHeat(detail, model.inside);
+  const inHeat = useMemo(() => peopleInHeat(detail, model.inside), [detail, model.inside]);
+  // Facilities near each listed place, found once: the report draws again when its map comes in.
+  const nearBy = useMemo(
+    () => new Map([...places, ...crowded].map((p) => [p.cell, facilitiesNear(detail.facilities, p.point, NEAR_M)])),
+    [detail, places, crowded],
+  );
   const coords = ([lon, lat]: [number, number]) => t.coords(formatNumber(lat, 3), formatNumber(lon, 3));
   const pop = detail.cells.pop;
   const causes = useMemo(() => hotTenthCauses(detail, model.inside, model.hotspot), [detail, model.inside, model.hotspot]);
@@ -216,15 +256,21 @@ export function Report({ model, cities, transect: current, place, onClose }: Rep
     [features, model, locale],
   );
   const figures = keyFigures(stats);
-  const all = useCityModels(cities, model);
+  const figuresOf = useCityFigures(cities.map((c) => c.id), model);
   const [map, setMap] = useState<ReportMap | null>(null);
 
   useEffect(() => {
     let live = true;
     const points = [...places, ...crowded].map((p) => p.point);
-    renderReportMap(model, transect, readTokens(), locale, points).then((result) => live && setMap(result));
+    let image: string | null = null;
+    renderReportMap(model, transect, readTokens(), locale, points).then((result) => {
+      image = result.image;
+      if (live) setMap(result);
+      else if (image) URL.revokeObjectURL(image);
+    });
     return () => {
       live = false;
+      if (image) URL.revokeObjectURL(image);
     };
   }, [model, transect, places, crowded, locale]);
 
@@ -361,7 +407,7 @@ export function Report({ model, cities, transect: current, place, onClose }: Rep
                         {causeLabel(words, p.cause.value)}, {formatDegSigned(p.cause.value)}
                       </p>
                     )}
-                    <PlacePeople people={pop?.[p.cell]} near={facilitiesNear(detail.facilities, p.point, NEAR_M)} />
+                    <PlacePeople people={pop?.[p.cell]} near={nearBy.get(p.cell) ?? []} />
                     <p className="rp-place__where">{coords(p.point)}</p>
                   </div>
                   <p className="rp-place__t">
@@ -387,7 +433,7 @@ export function Report({ model, cities, transect: current, place, onClose }: Rep
                   <span className="rp-place__rank">{i + 1}</span>
                   <div className="rp-place__body">
                     <p className="rp-place__name">{crowdedName(i) ?? (map ? t.unnamed : '…')}</p>
-                    <PlacePeople near={facilitiesNear(detail.facilities, p.point, NEAR_M)} />
+                    <PlacePeople near={nearBy.get(p.cell) ?? []} />
                     <p className="rp-place__where">{coords(p.point)}</p>
                   </div>
                   <p className="rp-place__t rp-place__t--people">
@@ -535,16 +581,16 @@ export function Report({ model, cities, transect: current, place, onClose }: Rep
                 </tr>
               </thead>
               <tbody>
-                {cities.map((city, i) => {
-                  const m = all?.[i] ?? null;
+                {cities.map((city) => {
+                  const m = figuresOf.get(city.id) ?? null;
                   const isl = m?.island ?? null;
                   return (
                     <tr key={city.id} className={city.id === detail.city.id ? 'is-current' : undefined}>
                       <th scope="row">{cityName(city, locale)}</th>
                       <td className={`num ${isl && isl.intensity < 0 ? 'num--cool' : 'num--hot'}`}>{isl ? formatDegSigned(isl.intensity) : '…'}</td>
-                      <td className="num">{formatDeg(m?.detail.stats.lstMean ?? city.lstMean)}</td>
-                      <td className="num">{m ? t.table.from(formatDeg(m.detail.stats.lstP90)) : '…'}</td>
-                      <td className="num">{formatNumber(m?.detail.model.r2Cv ?? city.r2, 2)}</td>
+                      <td className="num">{formatDeg(m?.lstMean ?? city.lstMean)}</td>
+                      <td className="num">{m ? t.table.from(formatDeg(m.lstP90)) : '…'}</td>
+                      <td className="num">{formatNumber(m?.r2Cv ?? city.r2, 2)}</td>
                     </tr>
                   );
                 })}

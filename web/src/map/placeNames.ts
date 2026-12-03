@@ -64,6 +64,17 @@ function linesOf(geometry: GeoJSON.Geometry): LonLat[][] {
 
 /** Airfields and rail yards the basemap has loaded around the point; null when it is neither, or tiles are not in. */
 export function siteFromBasemap(map: MapLibreMap, point: LonLat, locale: Locale): Site | null {
+  const features = siteFeatures(map, locale);
+  return features ? siteAt(point, features) : null;
+}
+
+/** The sites under several points, the basemap read once for all of them: each read decodes every tile in view. */
+export function sitesFromBasemap(map: MapLibreMap, points: readonly LonLat[], locale: Locale): (Site | null)[] {
+  const features = siteFeatures(map, locale);
+  return points.map((point) => (features ? siteAt(point, features) : null));
+}
+
+function siteFeatures(map: MapLibreMap, locale: Locale): SiteFeature[] | null {
   if (!map.getSource(SOURCE.basemap)) return null;
   const query = (sourceLayer: string) => map.querySourceFeatures(SOURCE.basemap, { sourceLayer });
   const text = (value: unknown) => (typeof value === 'string' ? value : null);
@@ -83,5 +94,5 @@ export function siteFromBasemap(map: MapLibreMap, point: LonLat, locale: Locale)
     const name = nameOf(f, locale);
     if (name && f.geometry.type === 'Point') features.push({ layer: 'aerodrome_label', name, point: f.geometry.coordinates as LonLat });
   }
-  return siteAt(point, features);
+  return features;
 }
