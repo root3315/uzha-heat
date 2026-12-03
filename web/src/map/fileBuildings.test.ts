@@ -78,4 +78,25 @@ describe('followView', () => {
     expect(options.onFail).not.toHaveBeenCalled();
     stop();
   });
+
+  it('reads where the camera is heading at once, and lets that read finish when the camera gets there', async () => {
+    const { map, setData, moveTo } = fakeMap();
+    const options = { url: 'x.fgb', source: 'b', minZoom: 14, prefetch: [69.3, 41.35] as [number, number], temperatureAt: () => 40, classOf: () => 1, onData: vi.fn(), onFail: vi.fn() };
+    const stop = followView(map, options);
+    await vi.dynamicImportSettled();
+    for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve));
+    expect(reads).toHaveLength(1);
+
+    moveTo([69.3, 41.35]);
+    await settle();
+    expect(reads).toHaveLength(1);
+    reads.shift()?.release();
+    await settle();
+
+    expect(setData).toHaveBeenCalledTimes(1);
+    expect(options.onData).toHaveBeenCalledWith(1);
+    stop();
+    // What is in the source stays until the buildings have sunk; the caller clears it.
+    expect(setData).toHaveBeenCalledTimes(1);
+  });
 });

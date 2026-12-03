@@ -162,9 +162,20 @@ export function bandOpacity(tokens: MapTokens, mode: 'temperature' | 'causes', t
   ] as unknown as ExpressionSpecification;
 }
 
-/** A building in the colour of its temperature class `k`; plain where the satellite has no reading (k = −1). */
-function buildingColor(tokens: MapTokens, k: ExpressionSpecification): ExpressionSpecification {
-  return ['match', k, ...tokens.classes.flatMap((color, i) => [i, color]), tokens.building] as unknown as ExpressionSpecification;
+/**
+ * A building in the colour of its temperature class `k`; where the satellite has no reading (k = −1) in the map's
+ * no-data shade, so a building never stands out white against the coloured ones.
+ */
+export function buildingColor(tokens: MapTokens, k: ExpressionSpecification): ExpressionSpecification {
+  return ['match', k, ...tokens.classes.flatMap((color, i) => [i, color]), tokens.shade] as unknown as ExpressionSpecification;
+}
+
+/**
+ * A building's height times its rise `r`, a feature state from 0 (flat on the ground) to 1 (full height). A building
+ * whose class is not known yet has no `r` and stays flat: only coloured buildings are raised.
+ */
+export function risen(height: ExpressionSpecification | number): ExpressionSpecification {
+  return ['*', height, ['coalesce', ['feature-state', 'r'], 0]] as unknown as ExpressionSpecification;
 }
 
 function roadLayer(id: string, classes: string[], width: number, color: string): LayerSpecification {
@@ -199,7 +210,8 @@ export function buildStyle(model: CityModel, tokens: MapTokens): StyleSpecificat
       [SOURCE.transect]: { type: 'geojson', data: EMPTY },
       [SOURCE.area]: { type: 'geojson', data: EMPTY },
       [SOURCE.areaDraft]: { type: 'geojson', data: EMPTY },
-      [SOURCE.buildings]: { type: 'geojson', data: EMPTY },
+      // Ids are the index in the data, so the rise can be set per building as feature state.
+      [SOURCE.buildings]: { type: 'geojson', data: EMPTY, generateId: true },
       [SOURCE.probe]: { type: 'geojson', data: EMPTY },
       [SOURCE.place]: { type: 'geojson', data: EMPTY },
       [SOURCE.found]: { type: 'geojson', data: EMPTY },
@@ -391,7 +403,8 @@ export function buildStyle(model: CityModel, tokens: MapTokens): StyleSpecificat
         paint: { 'circle-radius': 5, 'circle-color': tokens.noon, 'circle-stroke-color': tokens.ink, 'circle-stroke-width': 1.5 },
       },
       // The city in 3D: the basemap's own buildings, each in the colour of the surface under it (feature state `k`, set by
-      // the map as buildings come into view). Last, so their walls hide what lies behind them.
+      // the map as buildings come into view) and raised by `r` once it has it. Last, so their walls hide what lies behind
+      // them. Transparent until the 3D view brings them in.
       {
         id: LAYER.buildings,
         type: 'fill-extrusion',
@@ -401,14 +414,15 @@ export function buildStyle(model: CityModel, tokens: MapTokens): StyleSpecificat
         layout: { visibility: 'none' },
         paint: {
           'fill-extrusion-color': buildingColor(tokens, ['coalesce', ['feature-state', 'k'], -1]),
-          'fill-extrusion-height': ['max', ['coalesce', ['get', 'render_height'], DEFAULT_BUILDING_M], MIN_BUILDING_M],
-          'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
-          'fill-extrusion-opacity': 0.95,
+          'fill-extrusion-height': risen(['max', ['coalesce', ['get', 'render_height'], DEFAULT_BUILDING_M], MIN_BUILDING_M]),
+          'fill-extrusion-base': risen(['coalesce', ['get', 'render_min_height'], 0]),
+          'fill-extrusion-opacity': 0,
           'fill-extrusion-vertical-gradient': true,
         },
       },
       // The same city from our own footprints (OSM plus Microsoft's, heights tagged or modelled), read for the view from
-      // buildings/<city>.fgb; it replaces the basemap's buildings when the file is there. Class `k` is set as it loads.
+      // buildings/<city>.fgb; it replaces the basemap's buildings when the file is there. Class `k` is set as it loads, the
+      // rise `r` by the map.
       {
         id: LAYER.buildingsFile,
         type: 'fill-extrusion',
@@ -417,8 +431,8 @@ export function buildStyle(model: CityModel, tokens: MapTokens): StyleSpecificat
         layout: { visibility: 'none' },
         paint: {
           'fill-extrusion-color': buildingColor(tokens, ['get', 'k']),
-          'fill-extrusion-height': ['max', ['coalesce', ['get', 'h'], DEFAULT_BUILDING_M], MIN_BUILDING_M],
-          'fill-extrusion-opacity': 0.95,
+          'fill-extrusion-height': risen(['max', ['coalesce', ['get', 'h'], DEFAULT_BUILDING_M], MIN_BUILDING_M]),
+          'fill-extrusion-opacity': 0,
           'fill-extrusion-vertical-gradient': true,
         },
       },

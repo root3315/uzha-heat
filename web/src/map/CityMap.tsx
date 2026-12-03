@@ -27,8 +27,10 @@ import { classOf, type LabelAnchor } from '../domain/isotherms';
 import { INK_ALPHA, isInkLayer, LAYER_SPECS, type MapOverlay } from '../domain/layers';
 import { facilityImage, facilityImageId } from './facilityImages';
 import { buildingsUrl } from './buildingsData';
+import { buildingMotion, paintDelay } from './buildingRise';
 import { followView, hasBuildingsFile } from './fileBuildings';
 import { buildingClass } from './heatBuildings';
+import { prefetchBasemap, ThreeDBuildings } from './threeDBuildings';
 import { IsothermLabelLayer } from './isothermLabels';
 import { MAP_TEXTS, type MapTexts } from './map.texts';
 import { formatLonLat } from '../domain/findPlace';
@@ -64,6 +66,8 @@ export interface CityMapHandle {
   places(): NamedPoint[];
   /** The MapLibre map itself, for a view that follows it (the day and night swipe); null before it is made. */
   map(): MapLibreMap | null;
+  /** The reader is about to switch 3D on: start loading what the 3D view will need. */
+  prepareThreeD(): void;
 }
 
 export interface MapMark {
@@ -147,8 +151,6 @@ const THREE_D_BEARING = -20;
 const THREE_D_ZOOM = BUILDINGS_MIN_ZOOM + 0.4;
 /** Cause hatching under the 3D buildings. */
 const THREE_D_HATCH_OPACITY = 0.45;
-/** Basemap tiles come in bursts; buildings are coloured once the burst settles. */
-const PAINT_DELAY_MS = 150;
 /** The section line steps back in 3D, the buildings are the subject there. */
 const THREE_D_TRANSECT_OPACITY = 0.55;
 
@@ -189,10 +191,10 @@ function setData(map: MapLibreMap, source: string, data: Parameters<GeoJSONSourc
   (map.getSource(source) as GeoJSONSource | undefined)?.setData(data);
 }
 
-/** In 3D, our own buildings from the city's .fgb when it is there, else the basemap's; flat, neither. */
-function showBuildings(map: MapLibreMap, threeD: boolean, fromFile: boolean): void {
-  map.setLayoutProperty(LAYER.buildings, 'visibility', threeD && !fromFile ? 'visible' : 'none');
-  map.setLayoutProperty(LAYER.buildingsFile, 'visibility', threeD && fromFile ? 'visible' : 'none');
+/** Where the 3D view looks: from the whole-city view the hottest neighbourhood; once the reader has come close, there. */
+function threeDTarget(map: MapLibreMap, model: CityModel): { center: LonLat; zoom: number; overview: boolean } {
+  const overview = map.getZoom() < THREE_D_ZOOM;
+  return { center: overview ? model.threeDCenter : (map.getCenter().toArray() as LonLat), zoom: overview ? THREE_D_ZOOM : map.getZoom(), overview };
 }
 
 function boundsOf(model: CityModel): LngLatBoundsLike {
@@ -271,6 +273,8 @@ export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(
   const noticeRef = useRef<HTMLParagraphElement>(null);
   const coordsRef = useRef<HTMLParagraphElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
+  /** The 3D buildings of the current map: coloured, raised, shown. */
+  const buildingsRef = useRef<ThreeDBuildings | null>(null);
   const markersRef = useRef<Marker[]>([]);
   // A drag that drew a section ends in a click; neither the map nor a mark may treat it as picking a place.
   const suppressClickRef = useRef(false);
@@ -322,6 +326,12 @@ export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(
     map() {
       return mapRef.current;
     },
+    prepareThreeD() {
+      const map = mapRef.current;
+      if (!map || latest.current.threeD || !map.getLayer(LAYER.buildings)) return;
+      prefetchBasemap(map, threeDTarget(map, model));
+      void hasBuildingsFile(buildingsUrl(import.meta.env.BASE_URL, model.detail.city.id));
+    },
   }));
 
   useEffect(() => {
@@ -351,6 +361,7 @@ export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(
     map.addControl(new ScaleControl({ maxWidth: 96, unit: 'metric' }), 'bottom-left');
     map.addControl(new AttributionControl({ compact: true }), 'bottom-right');
     mapRef.current = map;
+    buildingsRef.current = new ThreeDBuildings(map, () => buildingMotion(reducedMotion()));
     watchSettle(map);
     // A failed basemap tile is not worth an error screen: the isotherms are local data and stay. The note shows while
     // tiles keep failing and goes once the map settles without a new error (one lost tile at one zoom is not an outage).
@@ -536,6 +547,8 @@ export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(
       window.removeEventListener('keyup', onShift);
       handles.forEach((marker) => marker.remove());
       redrawAreaDraft.current = null;
+      buildingsRef.current?.dispose();
+      buildingsRef.current = null;
       map.remove();
       mapRef.current = null;
       labelLayerRef.current = null;
@@ -740,19 +753,15 @@ export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(
   }, [people, model]);
 
   // In 3D, read the buildings of the view from the city's own file; the basemap's stay as the fallback.
-  const fromFile = useRef(false);
   /** Colours the basemap's buildings now; set by the paint effect, called when the file fails and they take over. */
   const paintBasemap = useRef<(() => void) | null>(null);
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !threeD) return undefined;
+    const buildings = buildingsRef.current;
+    if (!map || !buildings || !threeD) return undefined;
     const url = buildingsUrl(import.meta.env.BASE_URL, model.detail.city.id);
     let stop: (() => void) | null = null;
     let cancelled = false;
-    const use = (on: boolean) => {
-      fromFile.current = on;
-      if (map.getLayer(LAYER.buildingsFile)) showBuildings(map, true, on);
-    };
     // The basemap's buildings stay on until the file has delivered: on a slow server the reader sees a city in 3D at once,
     // and the exact buildings replace it when they arrive.
     const start = () => {
@@ -761,15 +770,19 @@ export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(
         url,
         source: SOURCE.buildings,
         minZoom: BUILDINGS_MIN_ZOOM,
+        // Read where the camera is heading while it flies there.
+        prefetch: threeDTarget(map, model).center,
         temperatureAt: model.source.temperatureAt,
         classOf: (t) => classOf(model.levels, t),
-        onData: () => {
-          if (!fromFile.current) use(true);
+        onData: (count) => {
+          buildings.fileData(count);
+          if (!buildings.showsFile) buildings.useFile(true);
+          buildings.start();
         },
         onFail: () => {
           stop?.();
           stop = null;
-          use(false);
+          buildings.useFile(false);
           paintBasemap.current?.();
         },
       });
@@ -783,31 +796,43 @@ export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(
       cancelled = true;
       map.off('load', start);
       stop?.();
-      fromFile.current = false;
     };
   }, [threeD, model]);
 
-  // Colour the basemap's buildings as they come into view: one feature state per building id, never recomputed.
+  // Colour the basemap's buildings as they come into view: one feature state per building id, never recomputed. A
+  // building without its class is not drawn, so while 3D comes in each tile is coloured the frame it arrives.
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !threeD) return undefined;
-    const painted = new Set<string | number>();
+    const buildings = buildingsRef.current;
+    if (!map || !buildings || !threeD) return undefined;
     const classOfT = (t: number) => classOf(model.levels, t);
     const paint = () => {
-      if (map.getZoom() < BUILDINGS_MIN_ZOOM || fromFile.current) return;
+      if (map.getZoom() < BUILDINGS_MIN_ZOOM || buildings.showsFile) return;
+      let added = false;
       for (const feature of map.querySourceFeatures(SOURCE.basemap, { sourceLayer: 'building' })) {
         const { id } = feature;
-        if (id === undefined || painted.has(id)) continue;
-        painted.add(id);
-        map.setFeatureState({ source: SOURCE.basemap, sourceLayer: 'building', id }, { k: buildingClass(feature.geometry, model.source.temperatureAt, classOfT) });
+        if (id === undefined || buildings.has(id)) continue;
+        buildings.colour(id, buildingClass(feature.geometry, model.source.temperatureAt, classOfT));
+        added = true;
       }
+      if (added) buildings.start();
     };
-    // Whenever the basemap has finished loading the tiles for the view, a moment later, so a burst is painted once.
     let timer = 0;
+    let frame = 0;
     const onData = (event: { sourceId?: string; isSourceLoaded?: boolean }) => {
-      if (event.sourceId !== SOURCE.basemap || !event.isSourceLoaded) return;
+      if (event.sourceId !== SOURCE.basemap) return;
+      const delay = paintDelay(buildings.entering);
+      if (delay === 0) {
+        if (!frame) frame = window.requestAnimationFrame(() => {
+          frame = 0;
+          paint();
+        });
+        return;
+      }
+      // Later, whenever the basemap has finished loading the tiles for the view, a moment after, so a burst is painted once.
+      if (!event.isSourceLoaded) return;
       window.clearTimeout(timer);
-      timer = window.setTimeout(paint, PAINT_DELAY_MS);
+      timer = window.setTimeout(paint, delay);
     };
     map.on('sourcedata', onData);
     paintBasemap.current = paint;
@@ -815,18 +840,19 @@ export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(
     return () => {
       map.off('sourcedata', onData);
       window.clearTimeout(timer);
+      window.cancelAnimationFrame(frame);
       paintBasemap.current = null;
     };
   }, [threeD, model]);
 
   // Tilt into 3D and back. Only on a real change for this map: a flat map's first render must not start a camera
-  // animation, and a new map (another city) opened in 3D must tilt again.
+  // animation, and a new map (another city) opened in 3D must tilt again. The buildings rise as the camera tilts in and
+  // sink as it tilts back.
   const tiltedMap = useRef<MapLibreMap | null>(null);
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return undefined;
     const apply = () => {
-      showBuildings(map, threeD, fromFile.current);
       map.setPaintProperty(LAYER.transect, 'line-opacity', threeD ? THREE_D_TRANSECT_OPACITY : 1);
       // Isotherm labels are flat SVG over the map: in a tilted view they float over the buildings, so they rest.
       frameRef.current?.classList.toggle('is-3d', threeD);
@@ -836,12 +862,15 @@ export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(
       if (threeD) {
         map.dragRotate.enable();
         map.touchZoomRotate.enableRotation();
-        // From the whole-city view, fly to the hottest neighbourhood; if the reader has already come close, stay there.
-        const overview = map.getZoom() < THREE_D_ZOOM;
-        map.easeTo({ pitch: THREE_D_PITCH, bearing: THREE_D_BEARING, zoom: overview ? THREE_D_ZOOM : map.getZoom(), ...(overview ? { center: model.threeDCenter } : {}), duration });
+        const target = threeDTarget(map, model);
+        // The tiles of the destination are asked for now, not when the camera gets there.
+        prefetchBasemap(map, target);
+        buildingsRef.current?.enter();
+        map.easeTo({ pitch: THREE_D_PITCH, bearing: THREE_D_BEARING, zoom: target.zoom, ...(target.overview ? { center: target.center } : {}), duration });
       } else {
         map.dragRotate.disable();
         map.touchZoomRotate.disableRotation();
+        buildingsRef.current?.leave();
         map.easeTo({ pitch: 0, bearing: 0, duration });
       }
     };

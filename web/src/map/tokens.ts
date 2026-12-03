@@ -1,11 +1,9 @@
 /** Map colours come from the same CSS custom properties as the page, so there is one palette. */
 export interface MapTokens {
   ground: string;
-  /** Inside the city, no data. */
+  /** Inside the city, no data; also a 3D building with no reading under it. */
   shade: string;
   noon: string;
-  /** Buildings in 3D: paper models. */
-  building: string;
   ink: string;
   pencil: string;
   grid: string;
@@ -23,7 +21,6 @@ export function readTokens(element: Element = document.documentElement): MapToke
     ground: token('--map-ground'),
     shade: token('--shade'),
     noon: token('--noon'),
-    building: token('--card'),
     ink: token('--ink'),
     pencil: token('--pencil'),
     grid: token('--grid'),
