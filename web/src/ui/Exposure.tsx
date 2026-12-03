@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { memo, useMemo, useState, type ReactNode } from 'react';
 import type { LonLat } from '../data/contract';
 import type { CityModel } from '../domain/cityModel';
 import { districtName } from '../domain/dataTexts';
@@ -120,7 +120,7 @@ export function ExposureBody({ model, onPick }: ExposureProps) {
 }
 
 /** The city view's "who is most exposed": folded under its headline figure, opened on demand. */
-export function ExposureBlock(props: ExposureProps) {
+export const ExposureBlock = memo(function ExposureBlock(props: ExposureProps) {
   const [open, setOpen] = useState(false);
   const locale = useLocale();
   const t = EXPOSURE_TEXTS[locale];
@@ -144,4 +144,4 @@ export function ExposureBlock(props: ExposureProps) {
       )}
     </details>
   );
-}
+});

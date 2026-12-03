@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { loadPhysics } from '../data/load';
 import type { CityModel } from '../domain/cityModel';
 import { coverage, inputRows, STATUSES, type Status } from '../domain/dataStatus';
@@ -12,7 +13,7 @@ function StatusChip({ status, label }: { status: Status; label: string }) {
 }
 
 /** Coverage of the city and the status of every input: what is measured, computed, modelled, assumed or missing. */
-export function DataStatus({ model, open = false }: { model: CityModel; open?: boolean }) {
+export const DataStatus = memo(function DataStatus({ model, open = false }: { model: CityModel; open?: boolean }) {
   const locale = useLocale();
   const t = DATA_STATUS_TEXTS[locale];
   const { formatNumber, formatPercent } = useFormats();
@@ -51,4 +52,4 @@ export function DataStatus({ model, open = false }: { model: CityModel; open?: b
       {physics.status === 'ready' && !hasPhysics && <p className="data-status__note">{t.physicsMissing}</p>}
     </details>
   );
-}
+});

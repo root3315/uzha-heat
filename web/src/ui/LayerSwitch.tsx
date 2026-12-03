@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { memo, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { drawableLayers, INK_ALPHA, isInkLayer, isPhysicsLayer, LAYER_SPECS, legendClasses, reasonGroup, type MapLayer, type MapOverlay, type MenuGroup } from '../domain/layers';
 import type { Locale } from '../i18n/locale';
 import type { PhysicsSolve } from './cityPhysics';
@@ -216,7 +216,7 @@ function sourceLine(layer: MapLayer, physics: PhysicsSolve, period: string, loca
  * The key of the layer on the map: its name, unit and status; its steps in their colours; how it is made and where it
  * comes from; and how strongly it is drawn. While the physics is solved it says so instead of the steps.
  */
-export function LayerKey({ layer, overlay, physics, hour, period, opacity, onOpacity, extra, lines = false }: LayerKeyProps) {
+export const LayerKey = memo(function LayerKey({ layer, overlay, physics, hour, period, opacity, onOpacity, extra, lines = false }: LayerKeyProps) {
   const locale = useLocale();
   const t = LAYER_TEXTS[locale];
   const { formatNumber, formatDeg } = useFormats();
@@ -287,4 +287,4 @@ export function LayerKey({ layer, overlay, physics, hour, period, opacity, onOpa
       {extra}
     </div>
   );
-}
+});

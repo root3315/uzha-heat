@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import type { CityDetail, LonLat, TreeModel } from '../data/contract';
 import type { MapMark } from '../map/CityMap';
 import { peopleFigure, peopleNoun } from '../domain/people';
@@ -142,7 +142,7 @@ function PlanBody({ detail, inside, onPick, onPlan }: PlantingPlanProps) {
   );
 }
 
-export function PlantingPlanBlock(props: PlantingPlanProps) {
+export const PlantingPlanBlock = memo(function PlantingPlanBlock(props: PlantingPlanProps) {
   const [open, setOpen] = useState(Boolean(props.shown));
   const t = PLAN_TEXTS[useLocale()];
   const toggle = (isOpen: boolean) => {
@@ -167,4 +167,4 @@ export function PlantingPlanBlock(props: PlantingPlanProps) {
       )}
     </details>
   );
-}
+});

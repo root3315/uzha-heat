@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import type { CityDetail } from '../data/contract';
 import { loadPhysics, loadSeb } from '../data/load';
 import { baseline, mayHaveSurfaces, surfaceCell, surfaceLevers, surfaceWhatIf, type SurfaceLever, type SurfaceSettings } from '../domain/surfaces';
@@ -95,7 +95,7 @@ function SurfacesBody({ detail, cell, explained }: { detail: CityDetail; cell: n
  * energy balance of the place, solved in the browser) moves its surface temperature. Shown only where the cell may
  * have roofs or roads and the city has a fitted physics model; its inputs are fetched the first time it is opened.
  */
-export function SurfacesBlock({ detail, cell }: { detail: CityDetail; cell: number }) {
+export const SurfacesBlock = memo(function SurfacesBlock({ detail, cell }: { detail: CityDetail; cell: number }) {
   const [open, setOpen] = useState(false);
   const physics = useAsync(loadPhysics, []);
   const t = SURFACES_TEXTS[useLocale()];
@@ -119,4 +119,4 @@ export function SurfacesBlock({ detail, cell }: { detail: CityDetail; cell: numb
       )}
     </details>
   );
-}
+});

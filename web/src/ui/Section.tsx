@@ -2,7 +2,7 @@ import { sectionAnswer } from '../domain/answers';
 import { causeWords } from '../domain/causes';
 import type { CityModel } from '../domain/cityModel';
 import type { Profile, Sample } from '../domain/transect';
-import type { ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import type { MapMode } from '../map/CityMap';
 import { useWidth } from './hooks';
 import { formatPeople, hotFacilities, peopleInHeat, populationCaveat, sparseHeatNote } from '../domain/people';
@@ -93,11 +93,13 @@ export function Section({ model, profile, isDefault, drawing, mode, onDraw, onRe
   const { detail } = model;
   const locale = useLocale();
   const t = SECTION_TEXTS[locale];
+  // The sentence follows the profile, not every redraw of the page around it.
+  const answer = useMemo(() => sectionAnswer(profile, detail.stats.lstMean, detail.features, locale), [profile, detail, locale]);
   return (
     <section className="section" aria-label={t.section}>
       <div className="section__head">
         <p className="section__answer">
-          <Phrase spans={sectionAnswer(profile, detail.stats.lstMean, detail.features, locale)} />
+          <Phrase spans={answer} />
         </p>
         <div className="section__tools" hidden={quiet}>
           <button type="button" className="pill pill--small" data-tour="section" aria-pressed={drawing} onClick={onDraw}>

@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { classOf, type IsothermLevels } from '../../domain/isotherms';
 import { useWidth } from '../hooks';
 import { useFormats, useTexts } from '../locale';
@@ -18,7 +19,7 @@ const BAR_H = 12;
 const LABEL_GAP = 28;
 
 /** The city as a strip of its own temperature classes, with the shown place marked on it. */
-export function Ramp({ levels, shares, min, max, value, meanMark }: RampProps) {
+export const Ramp = memo(function Ramp({ levels, shares, min, max, value, meanMark }: RampProps) {
   const [ref, width] = useWidth<HTMLDivElement>(340);
   const { formatDeg, formatTemp } = useFormats();
   const t = useTexts(PANEL_TEXTS);
@@ -65,4 +66,4 @@ export function Ramp({ levels, shares, min, max, value, meanMark }: RampProps) {
       </svg>
     </div>
   );
-}
+});
