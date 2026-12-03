@@ -4,6 +4,7 @@ import { loadCities } from '../data/load';
 import { cityName } from '../domain/dataTexts';
 import { huntTarget } from '../domain/hunt';
 import { loadingLine } from '../domain/loading';
+import { AboutPage } from './AboutPage';
 import { Bar } from './Bar';
 import { endBoot, isBooting, showBootStage } from './boot';
 import { scrollToId, useAsync } from './hooks';
@@ -12,7 +13,7 @@ import { useLocale, useTexts } from './locale';
 import { MethodPage } from './MethodPage';
 import { cityModel, watchLoad } from './models';
 import { PatternDefs } from './patterns';
-import { methodHref, navigate, redirect, toolHref, useRoute, type Route } from './routing';
+import { aboutHref, methodHref, navigate, redirect, toolHref, useRoute, type Route } from './routing';
 import { Tool } from './Tool';
 import { APP_TEXTS } from './ui.texts';
 
@@ -87,7 +88,7 @@ function Page({ cities, route }: { cities: CitySummary[]; route: Route }) {
   useEffect(() => {
     if (route.view === 'story' || !route.cityId || known || !city) return;
     setNotice(t.unknownCity(route.cityId, cityName(city, locale)));
-    redirect(route.view === 'tool' ? toolHref(city.id) : methodHref(city.id));
+    redirect(route.view === 'tool' ? toolHref(city.id) : route.view === 'about' ? aboutHref(city.id) : methodHref(city.id));
   }, [route.view, route.cityId, known, city, t, locale]);
 
   const ready = state.status === 'ready';
@@ -106,10 +107,19 @@ function Page({ cities, route }: { cities: CitySummary[]; route: Route }) {
 
   useEffect(() => {
     const name = subject ? cityName(subject, locale) : '';
-    document.title = route.view === 'tool' ? t.titleTool(name) : route.view === 'method' ? t.titleMethod(name) : t.titleStory;
+    const titles = { tool: t.titleTool(name), method: t.titleMethod(name), about: t.titleAbout, story: t.titleStory };
+    document.title = titles[route.view];
   }, [route.view, subject, locale, t]);
 
-  const bar = <Bar home={HOME} tool={route.view === 'tool' || !subject ? null : toolHref(subject.id)} onLanding={route.view === 'story'} />;
+  const bar = (
+    <Bar
+      home={HOME}
+      tool={route.view === 'tool' || !subject ? null : toolHref(subject.id)}
+      onLanding={route.view === 'story'}
+      about={aboutHref(route.view === 'story' ? null : (subject?.id ?? null))}
+      onAbout={route.view === 'about'}
+    />
+  );
   const noticeLine = notice && <Notice text={notice} onClose={() => setNotice(null)} />;
 
   if (!subject) return <Status>{t.noCities}</Status>;
@@ -135,7 +145,8 @@ function Page({ cities, route }: { cities: CitySummary[]; route: Route }) {
       {route.view === 'tool' && <Tool key={`${model.detail.city.id}-${locale}`} model={model} cities={cities} onCity={(id, query) => navigate(`${toolHref(id)}${query}`)} />}
       {route.view === 'method' && <MethodPage model={model} />}
       {route.view === 'story' && target && <Landing key={locale} cities={cities} model={model} hunt={{ target, found }} onHunt={setFound} />}
-      {route.view === 'method' && <Footer />}
+      {route.view === 'about' && <AboutPage model={model} cities={cities} />}
+      {(route.view === 'method' || route.view === 'about') && <Footer />}
     </>
   );
 }

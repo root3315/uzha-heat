@@ -10,6 +10,9 @@ interface BarProps {
   tool: string | null;
   /** On the landing the section links scroll; elsewhere they lead back to it. */
   onLanding: boolean;
+  /** The about page, and whether it is the one open. */
+  about: string;
+  onAbout: boolean;
 }
 
 const SECTIONS = ['problem', 'why', 'cities', 'method'] as const;
@@ -27,8 +30,8 @@ function LanguageSwitch() {
   );
 }
 
-/** Fixed bar: the name, the landing's sections (a scrollable row of chips on a phone), the language and the way to the map. */
-export function Bar({ home, tool, onLanding }: BarProps) {
+/** Fixed bar: the name, the landing's sections and the about page (a scrollable row of chips on a phone), the language and the way to the map. */
+export function Bar({ home, tool, onLanding, about, onAbout }: BarProps) {
   const t = BAR_TEXTS[useLocale()];
   const jump = (id: string) => (event: MouseEvent<HTMLAnchorElement>) => {
     event.preventDefault();
@@ -58,6 +61,9 @@ export function Bar({ home, tool, onLanding }: BarProps) {
             </Link>
           ),
         )}
+        <Link href={about} aria-current={onAbout ? 'page' : undefined}>
+          {t.about}
+        </Link>
       </nav>
       <LanguageSwitch />
       {tool && (
