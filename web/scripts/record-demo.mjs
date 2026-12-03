@@ -4,6 +4,8 @@
 //                                [--fallback] [--show-card] [--cap <seconds>] [--dry-run]
 // The tour plays itself at /uzbekistan?tour=1&auto=1, sets window.__uzhaTour and fires a `uzha:tour` event per stop;
 // --fallback drives the older click-through tour instead, pressing Next on a schedule read from the captions.
+// Every wait is cut out: while a stop settles, a city loads or a map has not drawn its heat yet, the recording is left
+// out of the video, and the stretches either side dissolve into each other. The subtitles follow the cut clock.
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
@@ -22,6 +24,10 @@ const HEIGHT = 1080;
 const FPS = 30;
 const CARD_SEC = 3.6;
 const FADE_SEC = 0.8;
+/** The dissolve where a wait was cut out of the tour, s. */
+const CUT_FADE_SEC = 0.4;
+/** How often the recorder asks the page whether the tour could be shown, ms. */
+const SAMPLE_MS = 100;
 const HOLD_SEC = 1.5;
 const LIVE_URL = 'https://uzha.mydevbox.xyz';
 const CHROME = process.env.CHROME_PATH ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe';
@@ -206,7 +212,7 @@ async function recordCard(page, cdp, dir, kind) {
     writeFileSync(file, Buffer.from(data, 'base64'));
     frames.push({ file, t: from + i / FPS });
   }
-  return { from, to: from + CARD_SEC, frames };
+  return { duration: CARD_SEC, files: src.steadyFrames(frames, from, from + CARD_SEC, FPS) };
 }
 
 /** The tour's card hidden (the subtitles carry its words) and out of the pointer's way: a hover would pause the tour. */
@@ -233,35 +239,50 @@ async function waitFor(check, timeoutMs, what) {
 }
 
 /**
- * The tour as it plays itself: from the first stop on screen to a moment after the last. Each stop's words start when
- * it is ready (its page settled), not when it was announced, so no subtitle runs over a page still loading.
+ * Whether the tour could be shown now: its stop has settled (`ready`), no first screen or map veil is up (the city's
+ * heat is drawn), and no loading page is on screen.
  */
-async function recordAuto(page, recorder, site, room, steps) {
+const showState = (page) =>
+  page.evaluate(() => {
+    const tour = window.__uzhaTour ?? null;
+    if (!tour) return null;
+    const veiled = [...document.querySelectorAll('.map-veil')].some((veil) => getComputedStyle(veil).visibility !== 'hidden');
+    const loading = document.getElementById('boot') !== null || document.querySelector('.tool--loading, .app-status') !== null;
+    return { ...tour, show: tour.ready && !veiled && !loading };
+  });
+
+/**
+ * The tour as it plays itself, sampled as it goes: when each stop could first be shown, and which stretches could be
+ * shown at all. Recording stops once the tour is done or the shown time fills the room the cap leaves.
+ */
+async function recordAuto(page, recorder, site, room) {
   await page.bringToFront();
   await recorder.start();
+  const from = now();
   await page.goto(`${site}/uzbekistan?tour=1&auto=1&lang=${lang}`, { waitUntil: 'domcontentloaded' });
   try {
     await waitFor(async () => (await tourState(page)) !== null, 20_000, 'window.__uzhaTour');
   } catch {
     throw new Error('the page has no auto-playing tour (window.__uzhaTour); record with --fallback');
   }
-  await waitFor(async () => (await tourState(page))?.ready === true, 60_000, 'the first stop to be ready');
-  const from = now() - 0.3;
-  const readyAt = new Map([[1, from + 0.3]]);
-  await waitFor(
-    async () => {
-      const state = await tourState(page);
-      if (state?.ready && !readyAt.has(state.step)) readyAt.set(state.step, now());
-      return state?.done === true || now() - from > room;
-    },
-    (room + 60) * 1000,
-    'the tour to finish',
-  );
-  for (const step of steps) step.readyAt = readyAt.get(step.step);
+  const samples = [];
+  const readyAt = new Map();
+  const deadline = now() + room * 3 + 120; // waits do not count against the cap, but a stuck tour must end
+  for (;;) {
+    const state = await showState(page).catch(() => null);
+    const t = now();
+    const show = state?.show === true;
+    samples.push({ t, show });
+    if (show && !readyAt.has(state.step)) readyAt.set(state.step, t);
+    const shown = src.cutLength(src.keptSegments(samples, from, t), CUT_FADE_SEC);
+    if (state?.done === true || shown > room - HOLD_SEC || t > deadline) break;
+    await sleep(SAMPLE_MS);
+  }
   await sleep(HOLD_SEC * 1000);
   const to = now();
+  samples.push({ t: to, show: true });
   await recorder.stop();
-  return { from, to };
+  return { from, to, samples, readyAt };
 }
 
 /** The click-through tour on a schedule from its captions; it announces each stop as the auto tour would. */
@@ -292,64 +313,73 @@ async function recordFallback(page, recorder, site, room) {
   await page.evaluate(() => Object.assign(window.__uzhaTour, { done: true }));
   const to = now();
   await recorder.stop();
-  return { from, to };
+  // Nothing to cut: the page settled before the recording began, and each stop is shown as it is announced.
+  return { from, to, samples: [{ t: from, show: true }], readyAt: new Map() };
 }
 
 // ---------- subtitles and video ----------
 
 /**
- * The stops on the clip's clock, ms, in the recorded language or another one from the captions file: from the moment
- * a stop is ready (or announced) to the next one's announcement, clear of the crossfades at either end.
+ * The stops on the cut tour's clock, ms, in the recorded language or another one from the captions file: from the
+ * moment a stop could be shown to the next one's announcement, clear of the card crossfades at either end.
  */
-function spans(announced, clip, locale) {
+function spans(announced, tour, locale) {
   const steps = announced.filter((step, i) => step.step !== announced[i - 1]?.step); // a stop announced twice counts once
+  const cut = (t, side) => src.toCutTime(t, tour.segments, CUT_FADE_SEC, side) * 1000;
   const first = FADE_SEC * 1000;
-  const last = (clip.to - clip.from - FADE_SEC) * 1000;
+  const last = (tour.duration - FADE_SEC) * 1000;
   return steps
     .map((step, i) => {
       const own = locale === lang && step.say ? step : words(locale, step.step);
       return {
-        start: Math.max(first, ((step.readyAt ?? step.at) - clip.from) * 1000),
-        end: Math.min(last, ((steps[i + 1]?.at ?? clip.to) - clip.from) * 1000),
+        start: Math.max(first, cut(tour.readyAt.get(step.step) ?? step.at, 'start')),
+        end: Math.min(last, cut(steps[i + 1]?.at ?? tour.to, 'end')),
         title: own.title ?? '',
         say: own.say ?? '',
       };
     })
+    // A stop announced just before a cut ends inside the dissolve: the next one's words wait for it.
+    .map((span, i, all) => (i > 0 ? { ...span, start: Math.max(span.start, all[i - 1].end) } : span))
     .filter((span) => span.end > span.start);
 }
 
-/** libass style: the site's Onest, white on a soft ink box (a transparent outline pads it), at the foot of the frame. */
-const subtitleStyle = (font) =>
-  [
-    `FontName=${font}`,
-    'FontSize=11.5',
-    'PrimaryColour=&H00FFFFFF',
-    'OutlineColour=&HFF000000',
-    'BackColour=&H38171412',
-    'BorderStyle=4',
-    'Outline=4',
-    'Shadow=0',
-    'MarginV=24',
-    'MarginL=40',
-    'MarginR=40',
-    'Alignment=2',
-  ].join(',');
+/** The subtitle box: the site's Onest, white on a soft ink box with round corners, at the foot of the frame. */
+const CUE_HTML = (fonts) => `<!doctype html><html><head><meta charset="UTF-8"><style>${fonts}
+html,body{margin:0;width:${WIDTH}px;height:${HEIGHT}px;background:transparent;overflow:hidden}
+.cue{position:absolute;left:0;right:0;bottom:84px;display:flex;justify-content:center}
+.cue span{max-width:1560px;padding:14px 34px 17px;border-radius:24px;background:rgba(18,20,23,.8);color:#fff;
+font:500 40px/1.34 'Onest',sans-serif;text-align:center;-webkit-font-smoothing:antialiased}
+.cue b{font-weight:700}
+.cue:empty{display:none}
+</style></head><body><div class="cue"></div></body></html>`;
+
+/** A cue's text as HTML: escaped, its one bold title kept, its line break kept. */
+const cueHtml = (text) => `<span>${escapeHtml(text).replace(/&lt;(\/?)b&gt;/g, '<$1b>').replace(/\n/g, '<br>')}</span>`;
 
 /**
- * Onest for libass, which cannot read the site's WOFF2: unpacked to TTF with fontTools when Python has it, else the
- * system's sans with a warning.
+ * Each cue as a transparent full-frame picture, drawn by the browser so the box has round corners (libass draws
+ * only square ones), and the ffconcat list that shows them on the video's clock.
  */
-function subtitleFont(fontsDir) {
-  mkdirSync(fontsDir, { recursive: true });
-  const python = process.platform === 'win32' ? 'python' : 'python3';
-  const unpacked = ['latin', 'cyrillic'].every((subset) => {
-    const from = join(web, 'node_modules/@fontsource-variable/onest/files', `onest-${subset}-wght-normal.woff2`);
-    const result = spawnSync(python, ['-m', 'fontTools.ttLib.woff2', 'decompress', '-o', join(fontsDir, `onest-${subset}.ttf`), from], { stdio: 'ignore' });
-    return result.status === 0;
-  });
-  if (unpacked) return 'Onest';
-  console.warn('[record-demo] no fontTools (pip install fonttools brotli): subtitles fall back to the system sans');
-  return process.platform === 'win32' ? 'Segoe UI' : 'DejaVu Sans';
+async function renderCues(page, cues, totalSec, dir) {
+  await page.setContent(CUE_HTML(fontFaces()), { waitUntil: 'load' });
+  await page.evaluate(() => Promise.all(["500 40px 'Onest'", "700 40px 'Onest'"].map((font) => document.fonts.load(font, 'Uz Уз'))));
+  const shot = async (html, file) => {
+    await page.$eval('.cue', (cue, inner) => (cue.innerHTML = inner), html);
+    await page.screenshot({ path: join(dir, file), omitBackground: true, type: 'png' });
+  };
+  await shot('', 'cue-none.png');
+  const names = [];
+  for (const [i, cue] of cues.entries()) {
+    names.push(`cue-${String(i).padStart(3, '0')}.png`);
+    await shot(cueHtml(cue.text), names[i]);
+  }
+  const plan = src.overlayPlan(cues, totalSec * 1000);
+  const lines = ['ffconcat version 1.0'];
+  for (const entry of plan) lines.push(`file '${entry.cue === null ? 'cue-none.png' : names[entry.cue]}'`, `duration ${entry.sec}`);
+  lines.push("file 'cue-none.png'"); // the last picture's duration only holds when it is followed by another
+  const list = join(dir, 'cues.ffconcat');
+  writeFileSync(list, `${lines.join('\n')}\n`, 'utf8');
+  return list;
 }
 
 function ffmpeg(ffArgs) {
@@ -357,12 +387,46 @@ function ffmpeg(ffArgs) {
   if (result.status !== 0) throw new Error(`ffmpeg failed on ${ffArgs[ffArgs.length - 1]}`);
 }
 
+/** A list for ffmpeg's concat reader: the files in order, one frame each. */
+function frameList(file, frames) {
+  const entry = (frame) => `file '${frame.replaceAll('\\', '/')}'`;
+  const lines = ['ffconcat version 1.0', ...frames.flatMap((frame) => [entry(frame), `duration ${1 / FPS}`]), entry(frames[frames.length - 1])];
+  writeFileSync(file, `${lines.join('\n')}\n`, 'utf8');
+  return file;
+}
+
 /**
- * A clip at a steady 30 fps: the frame on screen at each tick is piped to ffmpeg, which only ever holds a few of
- * them (listing thousands of image files for it to open costs gigabytes).
+ * The frames of each dissolve where a wait was cut, mixed by ffmpeg from the two sides into `dir`; returns the cut
+ * video as plain files, frame by frame.
  */
-async function encodeClip(clip, file) {
-  const ticks = src.steadyFrames(clip.frames, clip.from, clip.to, FPS);
+function mixJoins(frames, dir) {
+  const joins = new Map();
+  for (const frame of frames) if ('join' in frame) joins.set(frame.join, [...(joins.get(frame.join) ?? []), frame]);
+  const mixed = new Map();
+  for (const [k, pairs] of joins) {
+    const n = pairs.length + 1;
+    ffmpeg([
+      '-f', 'concat', '-safe', '0', '-i', frameList(join(dir, `join-${k}-a.ffconcat`), pairs.map((pair) => pair.a)),
+      '-f', 'concat', '-safe', '0', '-i', frameList(join(dir, `join-${k}-b.ffconcat`), pairs.map((pair) => pair.b)),
+      '-filter_complex', `[0:v][1:v]blend=all_expr='A*(1-(N+1)/${n})+B*(N+1)/${n}'`,
+      '-frames:v', String(pairs.length), '-q:v', '2', join(dir, `join-${k}-%03d.jpg`),
+    ]);
+    pairs.forEach((pair, i) => mixed.set(pair, join(dir, `join-${k}-${String(i + 1).padStart(3, '0')}.jpg`)));
+  }
+  return frames.map((frame) => ('file' in frame ? frame.file : mixed.get(frame)));
+}
+
+/** The tour with its waits cut out: each kept stretch at a steady 30 fps, dissolving into the next. */
+function tourFiles(tour, dir) {
+  const stretches = tour.segments.map((segment) => src.steadyFrames(tour.frames, segment.from, segment.to, FPS));
+  return mixJoins(src.cutFrames(stretches, Math.round(CUT_FADE_SEC * FPS)), dir);
+}
+
+/**
+ * A clip at a steady 30 fps from its frames, piped to ffmpeg, which only ever holds a few of them (listing thousands
+ * of image files for it to open costs gigabytes).
+ */
+async function encodeClip(files, file) {
   const child = spawn(
     args.ffmpeg,
     ['-y', '-hide_banner', '-loglevel', 'warning', '-f', 'image2pipe', '-framerate', String(FPS), '-c:v', 'mjpeg', '-i', '-',
@@ -372,7 +436,7 @@ async function encodeClip(clip, file) {
   const exited = new Promise((done) => child.on('close', done));
   let last = '';
   let image = null;
-  for (const tick of ticks) {
+  for (const tick of files) {
     if (tick !== last) [last, image] = [tick, readFileSync(tick)];
     if (!child.stdin.write(image)) await new Promise((done) => child.stdin.once('drain', done));
   }
@@ -382,27 +446,28 @@ async function encodeClip(clip, file) {
 
 /**
  * Two passes, so ffmpeg never holds one clip's frames while it plays another: each clip to a steady 30 fps file
- * first, then the crossfades, the burned-in subtitles and the soft tracks.
+ * first, then the crossfades, the subtitle pictures laid over them and the soft tracks.
  */
-async function encode(clips, srts) {
+async function encode(clips, srts, cueList) {
   const names = Object.keys(clips);
   for (const name of names) {
     log('clip', name);
-    await encodeClip(clips[name], `clip-${name}.mp4`);
+    await encodeClip(clips[name].files, `clip-${name}.mp4`);
   }
-  const fontsDir = join(out, 'fonts');
-  const font = subtitleFont(fontsDir);
-  const [first, second] = src.xfadeOffsets(Object.values(clips).map((clip) => clip.to - clip.from), FADE_SEC);
+  const [first, second] = src.xfadeOffsets(Object.values(clips).map((clip) => clip.duration), FADE_SEC);
   const graph = [
     `[0:v][1:v]xfade=transition=fade:duration=${FADE_SEC}:offset=${first}[ab]`,
-    `[ab][2:v]xfade=transition=fade:duration=${FADE_SEC}:offset=${second},subtitles=filename=${srts[lang]}:fontsdir=fonts:force_style='${subtitleStyle(font)}'[v]`,
+    `[ab][2:v]xfade=transition=fade:duration=${FADE_SEC}:offset=${second}[base]`,
+    `[3:v]format=rgba[cues]`,
+    `[base][cues]overlay=0:0:eof_action=pass,format=yuv420p[v]`,
   ].join(';');
   log('encoding', `${base}.mp4`);
   ffmpeg([
     ...names.flatMap((name) => ['-i', `clip-${name}.mp4`]),
+    '-f', 'concat', '-safe', '0', '-i', cueList,
     '-i', srts.en, '-i', srts.ru,
     '-filter_complex', graph,
-    '-map', '[v]', '-map', '3:s', '-map', '4:s',
+    '-map', '[v]', '-map', '4:s', '-map', '5:s',
     '-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-pix_fmt', 'yuv420p', '-color_range', 'tv', '-r', String(FPS),
     '-c:s', 'mov_text',
     '-metadata:s:s:0', 'language=eng', '-metadata:s:s:0', 'title=English',
@@ -411,21 +476,36 @@ async function encode(clips, srts) {
     '-movflags', '+faststart',
     `${base}.mp4`,
   ]);
-  rmSync(fontsDir, { recursive: true, force: true });
   for (const name of names) rmSync(join(out, `clip-${name}.mp4`), { force: true });
 }
 
-/** One language's SRT for the tour clip, on the video's clock: the intro card comes first, a fade shorter. */
-const subtitles = (steps, clip, introSec, locale) =>
-  src.formatSrt(src.shiftCues(src.stepCues(spans(steps, clip, locale)), (introSec - FADE_SEC) * 1000));
+/** One language's cues for the tour, on the video's clock: the intro card comes first, a fade shorter. */
+const tourCues = (steps, tour, introSec, locale) => src.shiftCues(src.stepCues(spans(steps, tour, locale)), (introSec - FADE_SEC) * 1000);
 
-function writeSubtitles(steps, clip, introSec) {
+/** Both languages' SRT files; returns their names and the recorded language's cues, for the burned-in pictures. */
+function writeSubtitles(steps, tour, introSec) {
   const files = {};
+  let cues = [];
   for (const locale of ['en', 'ru']) {
+    const own = tourCues(steps, tour, introSec, locale);
+    if (locale === lang) cues = own;
     files[locale] = `${base}.${locale}.srt`;
-    writeFileSync(join(out, files[locale]), subtitles(steps, clip, introSec, locale), 'utf8');
+    writeFileSync(join(out, files[locale]), src.formatSrt(own), 'utf8');
   }
-  return files;
+  return { files, cues };
+}
+
+/** The kept stretches of the tour, the last one shortened when the shown time runs past the room the cap leaves. */
+function fitSegments(tour, room) {
+  const segments = src.keptSegments(tour.samples, tour.from, tour.to);
+  if (segments.length === 0) throw new Error('the tour was never ready to be shown');
+  const over = src.cutLength(segments, CUT_FADE_SEC) - room;
+  if (over > 0) {
+    console.warn(`[record-demo] the tour ran ${over.toFixed(1)} s over the ${room.toFixed(1)} s the ${capSec} s cap leaves: cut before the outro`);
+    const last = segments[segments.length - 1];
+    last.to = Math.max(last.from + 1, last.to - over);
+  }
+  return segments;
 }
 
 // ---------- main ----------
@@ -439,7 +519,8 @@ async function dryRun() {
   src.TOUR.forEach((stop, i) => log(`stop ${i + 1} ${stop.id}: ${(schedule.starts[i] / 1000).toFixed(1)} s`));
   log(`fallback tour ${tourSec.toFixed(1)} s (room ${room.toFixed(1)} s), video ${src.joinedLength([CARD_SEC, Math.min(tourSec, room), CARD_SEC], FADE_SEC).toFixed(1)} s`);
   const steps = src.TOUR.map((_, i) => ({ step: i + 1, at: schedule.starts[i] / 1000, ...words(lang, i + 1) }));
-  console.log(subtitles(steps, { from: 0, to: tourSec }, CARD_SEC, lang));
+  const tour = { to: tourSec, duration: tourSec, segments: [{ from: 0, to: tourSec }], readyAt: new Map() };
+  console.log(src.formatSrt(tourCues(steps, tour, CARD_SEC, lang)));
 }
 
 async function main() {
@@ -477,6 +558,8 @@ async function main() {
   const room = src.tourRoom(CARD_SEC, CARD_SEC, FADE_SEC, capSec);
   const steps = [];
   let clips;
+  let srts;
+  let cueList;
   try {
     const page = (await browser.pages())[0] ?? (await browser.newPage());
     await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'no-preference' }]);
@@ -484,26 +567,35 @@ async function main() {
     const recorder = capture(cdp, framesDir);
     const intro = await recordCard(page, cdp, framesDir, 'intro');
     await listen(page, steps);
-    const tour = args.fallback ? await recordFallback(page, recorder, site, room) : await recordAuto(page, recorder, site, room, steps);
+    const tour = args.fallback ? await recordFallback(page, recorder, site, room) : await recordAuto(page, recorder, site, room);
     const outro = await recordCard(page, cdp, framesDir, 'outro');
-    if (tour.to - tour.from > room) {
-      console.warn(`[record-demo] the tour ran ${(tour.to - tour.from).toFixed(1)} s, over the ${room.toFixed(1)} s the ${capSec} s cap leaves: cut before the outro`);
-      tour.to = tour.from + room;
-    }
-    clips = { intro, tour, outro };
+    if (steps.length === 0) throw new Error('no tour steps were announced');
     tour.frames = recorder.frames;
-    log(`${tour.frames.length} tour frames, ${steps.length} stops`);
+    tour.segments = fitSegments(tour, room);
+    tour.duration = src.cutLength(tour.segments, CUT_FADE_SEC);
+    tour.files = tourFiles(tour, framesDir);
+    const cut = tour.to - tour.from - tour.segments.reduce((sum, segment) => sum + segment.to - segment.from, 0);
+    log(`${tour.frames.length} tour frames, ${steps.length} stops, ${tour.segments.length} stretches; ${cut.toFixed(1)} s of waiting cut out`);
+    // What was kept and when each stop came, on the recording's clock from its start: to check a cut by eye.
+    const since = (t) => Number((t - tour.from).toFixed(2));
+    const cuts = {
+      stretches: tour.segments.map((segment) => [since(segment.from), since(segment.to)]),
+      stops: steps.map((step) => ({ step: step.step, announced: since(step.at), shown: tour.readyAt.has(step.step) ? since(tour.readyAt.get(step.step)) : null })),
+    };
+    writeFileSync(join(out, `${base}.cuts.json`), JSON.stringify(cuts, null, 1), 'utf8');
+    clips = { intro, tour, outro };
+    const subtitled = writeSubtitles(steps, tour, intro.duration);
+    srts = subtitled.files;
+    const length = src.joinedLength(Object.values(clips).map((clip) => clip.duration), FADE_SEC);
+    cueList = await renderCues(page, subtitled.cues, length, framesDir);
   } finally {
     await browser.close();
     preview?.stop();
   }
-  if (steps.length === 0) throw new Error('no tour steps were announced');
-  const srts = writeSubtitles(steps, clips.tour, clips.intro.to - clips.intro.from);
-  await encode(clips, srts);
+  await encode(clips, srts, cueList);
   rmSync(framesDir, { recursive: true, force: true });
   log('done:', [`${base}.mp4`, srts.en, srts.ru].map((file) => join(out, file)).join(', '));
-  const length = src.joinedLength(Object.values(clips).map((clip) => clip.to - clip.from), FADE_SEC);
-  log(`length ${length.toFixed(1)} s`);
+  log(`length ${src.joinedLength(Object.values(clips).map((clip) => clip.duration), FADE_SEC).toFixed(1)} s`);
 }
 
 main().catch((error) => {

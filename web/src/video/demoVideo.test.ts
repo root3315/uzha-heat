@@ -3,6 +3,12 @@ import { TOUR } from '../domain/tour';
 import { TOUR_TEXTS } from '../ui/tour.texts';
 import {
   captionChunks,
+  cutFrames,
+  cutLength,
+  cutStarts,
+  keptSegments,
+  overlayPlan,
+  toCutTime,
   CAPTIONS,
   DWELL,
   dwellMs,
@@ -131,5 +137,91 @@ describe('demo video: frames and fades', () => {
   it('leaves the tour exactly the room the cap allows', () => {
     const room = tourRoom(3.5, 3.5, 0.8, 180);
     expect(joinedLength([3.5, room, 3.5], 0.8)).toBeCloseTo(180);
+  });
+});
+
+describe('demo video: cutting the waits out', () => {
+  const samples = [
+    { t: 0, show: false },
+    { t: 1, show: true },
+    { t: 5, show: false },
+    { t: 5.1, show: true }, // a blink: kept
+    { t: 8, show: false },
+    { t: 12, show: true }, // a city loading from 8 to 12: cut
+    { t: 13, show: false },
+    { t: 13.5, show: true }, // 13–13.5 cut
+    { t: 13.9, show: false },
+    { t: 15, show: true },
+  ];
+
+  it('keeps the stretches where the tour could be shown, bridging blinks and dropping scraps', () => {
+    expect(keptSegments(samples, 0, 20, { minGap: 0.3, minLength: 1 })).toEqual([
+      { from: 1, to: 8 },
+      { from: 12, to: 13 },
+      { from: 15, to: 20 },
+    ]);
+    expect(keptSegments(samples, 0, 20, { minGap: 0.3, minLength: 1.5 })).toEqual([
+      { from: 1, to: 8 },
+      { from: 15, to: 20 },
+    ]);
+    expect(keptSegments([{ t: 0, show: true }], 2, 6)).toEqual([{ from: 2, to: 6 }]);
+    expect(keptSegments([{ t: 0, show: false }], 2, 6)).toEqual([]);
+  });
+
+  it('lays the stretches end to end, overlapping by the fade', () => {
+    const segments = [
+      { from: 1, to: 8 },
+      { from: 12, to: 16 },
+      { from: 20, to: 23 },
+    ];
+    expect(cutStarts(segments, 0.5)).toEqual([0, 6.5, 10]);
+    expect(cutLength(segments, 0.5)).toBe(13);
+    expect(toCutTime(1, segments, 0.5, 'start')).toBe(0);
+    expect(toCutTime(4, segments, 0.5, 'start')).toBe(3);
+    expect(toCutTime(13, segments, 0.5, 'start')).toBe(7.5);
+    // In a cut wait: a start waits for the next stretch to dissolve in, an end stays with the last; they meet.
+    expect(toCutTime(10, segments, 0.5, 'start')).toBe(7);
+    expect(toCutTime(10, segments, 0.5, 'end')).toBe(7);
+    expect(toCutTime(0, segments, 0.5, 'end')).toBe(0);
+    expect(toCutTime(30, segments, 0.5, 'end')).toBe(13);
+  });
+
+  it('dissolves the end of one stretch into the start of the next, frame for frame', () => {
+    const frames = cutFrames(
+      [
+        ['a1', 'a2', 'a3', 'a4'],
+        ['b1', 'b2', 'b3', 'b4', 'b5'],
+      ],
+      2,
+    );
+    expect(frames).toEqual([
+      { file: 'a1' },
+      { file: 'a2' },
+      { a: 'a3', b: 'b1', mix: 1 / 3, join: 0 },
+      { a: 'a4', b: 'b2', mix: 2 / 3, join: 0 },
+      { file: 'b3' },
+      { file: 'b4' },
+      { file: 'b5' },
+    ]);
+    // As many frames as the cut video is long: 4 + 5 − 2 at one frame a second.
+    expect(frames).toHaveLength(cutLength([{ from: 0, to: 4 }, { from: 10, to: 15 }], 2));
+  });
+});
+
+describe('demo video: subtitle overlay', () => {
+  it('shows each cue for its time and nothing between, to the end of the video', () => {
+    const cues = [
+      { start: 1000, end: 2500, text: 'a' },
+      { start: 3000, end: 4000, text: 'b' },
+      { start: 3800, end: 9000, text: 'c' },
+    ];
+    expect(overlayPlan(cues, 6000)).toEqual([
+      { cue: null, sec: 1 },
+      { cue: 0, sec: 1.5 },
+      { cue: null, sec: 0.5 },
+      { cue: 1, sec: 1 },
+      { cue: 2, sec: 2 },
+    ]);
+    expect(overlayPlan([], 2000)).toEqual([{ cue: null, sec: 2 }]);
   });
 });

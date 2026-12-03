@@ -312,7 +312,9 @@ site instead of building, `--fallback` presses Next on a schedule for a tour tha
 length limit in seconds (180; a longer tour is cut before the outro, with a warning), `--show-card` keeps the
 tour's own card on screen (hidden by default: the subtitles carry its words). The Russian track of the English video
 takes the Russian captions from `web/src/ui/tour.texts.ts` on the same timings; `--lang ru` records the site itself in
-Russian. Subtitles are set in Onest when Python has fontTools (`pip install fonttools brotli`), else in the system sans.
+Russian. The burned-in subtitles are drawn by the browser in Onest on a rounded box and laid over the video. Every wait
+(a stop settling, a city loading, a map drawing its heat) is cut out of the recording, the stretches either side
+dissolving into each other; the subtitles follow the cut clock.
 
 Hosting: [docs/deploy.md](docs/deploy.md).
 

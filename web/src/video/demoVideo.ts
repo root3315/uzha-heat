@@ -1,7 +1,8 @@
 /**
  * The pure parts of the demo video recorder (scripts/record-demo.mjs): how long the fallback recording stays on each
  * tour stop, how a stop's words become subtitle cues of at most two lines, the SRT text, the steady 30 fps sequence
- * made from unevenly timed screencast frames, and where each crossfade starts. No browser, no files.
+ * made from unevenly timed screencast frames, where each crossfade starts, how the waits are cut out of the tour and
+ * when each subtitle picture shows. No browser, no files.
  */
 
 /** One stop as recorded: when it began and ended on the clip's clock, ms, and what it says. */
@@ -222,3 +223,132 @@ export function tourRoom(introSec: number, outroSec: number, fade: number, capSe
 /** The length of clips joined with crossfades, seconds. */
 export const joinedLength = (durations: readonly number[], fade: number): number =>
   durations.reduce((sum, duration) => sum + duration, 0) - fade * Math.max(0, durations.length - 1);
+
+/** Whether the tour could be shown at a moment of the recording: its stop settled and its map drawn. */
+export interface ShowSample {
+  t: number;
+  show: boolean;
+}
+
+/** A stretch of the recording that stays in the video, seconds on the frames' clock. */
+export interface Segment {
+  from: number;
+  to: number;
+}
+
+export interface CutOptions {
+  /** Waits shorter than this are kept, so a blink of "not ready" does not cost a crossfade, s. */
+  minGap: number;
+  /** Stretches shorter than this are dropped: each join takes a fade from both sides, s. */
+  minLength: number;
+}
+
+export const CUTS: CutOptions = { minGap: 0.3, minLength: 1.2 };
+
+/**
+ * The stretches of the recording where the tour could be shown, from samples taken as it played: every wait (a stop
+ * settling, a city loading, a map drawing) is left out. Samples are in time order; each holds until the next.
+ */
+export function keptSegments(samples: readonly ShowSample[], from: number, to: number, options: CutOptions = CUTS): Segment[] {
+  const raw: Segment[] = [];
+  let open: number | null = null;
+  for (const [i, sample] of samples.entries()) {
+    const t = Math.min(to, Math.max(from, sample.t));
+    if (sample.show && open === null) open = t;
+    if (!sample.show && open !== null) {
+      raw.push({ from: open, to: t });
+      open = null;
+    }
+    if (i === samples.length - 1 && open !== null) raw.push({ from: open, to });
+  }
+  const merged: Segment[] = [];
+  for (const segment of raw) {
+    const last = merged[merged.length - 1];
+    if (last && segment.from - last.to < options.minGap) last.to = segment.to;
+    else merged.push({ ...segment });
+  }
+  return merged.filter((segment) => segment.to - segment.from >= options.minLength);
+}
+
+/** Where each kept stretch starts in the cut video, s: the stretches back to back, each join overlapping by `fade`. */
+export function cutStarts(segments: readonly Segment[], fade: number): number[] {
+  const starts: number[] = [];
+  let at = 0;
+  for (const segment of segments) {
+    starts.push(Number(at.toFixed(3)));
+    at += segment.to - segment.from - fade;
+  }
+  return starts;
+}
+
+/** The length of the cut video, s. */
+export const cutLength = (segments: readonly Segment[], fade: number): number => joinedLength(segments.map((s) => s.to - s.from), fade);
+
+/**
+ * A moment of the recording on the cut video's clock, s. A moment inside a wait that was cut goes to the next stretch
+ * once it has dissolved in when it starts something (`'start'`), or to the end of the last one when it ends something
+ * (`'end'`), so what follows a cut never starts before what came before it ends.
+ */
+export function toCutTime(t: number, segments: readonly Segment[], fade: number, side: 'start' | 'end'): number {
+  const starts = cutStarts(segments, fade);
+  for (const [i, segment] of segments.entries()) {
+    const start = starts[i] ?? 0;
+    if (t < segment.from) {
+      if (i === 0) return start;
+      if (side === 'start') return start + fade;
+      const before = segments[i - 1] as Segment;
+      return (starts[i - 1] ?? 0) + before.to - before.from;
+    }
+    if (t <= segment.to) return start + (t - segment.from);
+  }
+  const last = segments[segments.length - 1];
+  return last ? (starts[starts.length - 1] ?? 0) + last.to - last.from : 0;
+}
+
+/** One frame of the cut video: a recorded frame, or a mix of two across a join (`mix` 0 is all `a`, 1 all `b`). */
+export type CutFrame = { file: string } | { a: string; b: string; mix: number; join: number };
+
+/**
+ * The cut video frame by frame: each stretch's steady frames, the last `fadeFrames` of one dissolving into the
+ * first `fadeFrames` of the next.
+ */
+export function cutFrames(stretches: readonly (readonly string[])[], fadeFrames: number): CutFrame[] {
+  const out: CutFrame[] = [];
+  stretches.forEach((frames, k) => {
+    const head = k === 0 ? 0 : fadeFrames;
+    const tail = k === stretches.length - 1 ? 0 : fadeFrames;
+    for (const file of frames.slice(head, frames.length - tail)) out.push({ file });
+    const next = stretches[k + 1];
+    if (!next) return;
+    const ending = frames.slice(frames.length - fadeFrames);
+    ending.forEach((a, i) => out.push({ a, b: next[i] ?? (next[next.length - 1] as string), mix: (i + 1) / (fadeFrames + 1), join: k }));
+  });
+  return out;
+}
+
+/** One entry of the subtitle overlay: a cue's picture (its index) or nothing (null), shown for `sec`. */
+export interface OverlayEntry {
+  cue: number | null;
+  sec: number;
+}
+
+/**
+ * The burned-in subtitles as a timed sequence of pictures over the whole video, ms in: each cue's own picture for its
+ * time, an empty one between them. Overlapping cues give way to the later one.
+ */
+export function overlayPlan(cues: readonly Cue[], totalMs: number): OverlayEntry[] {
+  const plan: OverlayEntry[] = [];
+  let at = 0;
+  const push = (cue: number | null, untilMs: number) => {
+    const sec = Number(((untilMs - at) / 1000).toFixed(3));
+    if (sec > 0) plan.push({ cue, sec });
+    at = Math.max(at, untilMs);
+  };
+  cues.forEach((cue, i) => {
+    const start = Math.max(at, Math.min(cue.start, totalMs));
+    push(null, start);
+    push(i, Math.min(cue.end, totalMs));
+  });
+  push(null, totalMs);
+  return plan;
+}

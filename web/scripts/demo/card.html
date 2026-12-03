@@ -10,6 +10,7 @@
       {{fonts}}
       :root {
         --paper: #eceeeb;
+        --card: #f7f8f6;
         --ink: #121417;
         --ink-2: #565a62;
         --line: #cdd1cc;
@@ -28,12 +29,17 @@
         color: var(--ink);
         -webkit-font-smoothing: antialiased;
       }
+      /* A panel on the paper with the site's round corners, as every panel of the site is. */
       .card {
         display: flex;
         flex-direction: column;
         justify-content: center;
-        height: 100%;
-        padding: 0 200px;
+        height: calc(100% - 96px);
+        margin: 48px;
+        padding: 0 152px;
+        border-radius: 40px;
+        background: var(--card);
+        box-shadow: 0 0 0 1px var(--line);
       }
       .kicker {
         font: 500 26px/1 'Martian Mono', monospace;
