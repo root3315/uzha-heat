@@ -3487,6 +3487,9 @@ details[open]::details-content {
     display: none;
   }
   .map-legend:has(.layer-key--top) .marks-key {
+    display: none;
+  }
+}
 
 /* The demo tour's pointer, playing on its own: above everything, never in the way of a click. */
 .demo-cursor-layer {

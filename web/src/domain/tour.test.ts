@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { leadMs } from './demoCursor';
 import { areaProblem, selfIntersects } from './drawnArea';
 import { readSharedArea, readSharedLayer, readSharedMeasure, readSharedPanels, readSharedPart, readSharedView } from './shareLink';
-import { TOUR, TOUR_AREA, TOUR_PLACE, TOUR_TOTAL_MS, tourAreaCorners, tourAuto, tourHref, tourProgress, tourStep } from './tour';
+import { TOUR, TOUR_AREA, TOUR_PLACE, TOUR_REFERENCE, TOUR_TOTAL_MS, tourAreaCorners, tourAuto, tourHref, tourProgress, tourStep } from './tour';
 
 const queryOf = (href: string) => `?${href.split('?')[1] ?? ''}`;
 const stepOf = (id: string) => TOUR.findIndex((stop) => stop.id === id) + 1;
@@ -66,6 +66,14 @@ describe('tour', () => {
     // A stop says nothing of what it does not show, so moving on closes what the last one opened.
     expect(readSharedPanels(at('physics'))).toEqual({ causes: false, people: false, swipe: false, report: false });
     for (const stop of TOUR) expect(tourStep(at(stop.id))).toBe(stepOf(stop.id));
+  });
+
+  it('draws a valid reference outside the city, west of the area', () => {
+    const metres = TOUR_REFERENCE.map(([lon, lat]) => [lon * 111_320 * Math.cos((41.32 * Math.PI) / 180), lat * 110_574] as const);
+    expect(selfIntersects(metres)).toBe(false);
+    expect(areaProblem(metres, 200)).toBeNull();
+    // West of the city line, which runs near 69.138° E at these latitudes.
+    for (const [lon] of TOUR_REFERENCE) expect(lon).toBeLessThan(69.135);
   });
 
   it('measures progress within a stop', () => {

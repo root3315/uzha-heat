@@ -57,25 +57,35 @@ export const TOUR_AREA = '69.1985,41.3304_69.1842,41.3226_69.1897,41.3100_69.207
 /** A cell in that west, near 50 °C with some 350 residents (tashkent.json): the place the tour clicks. */
 export const TOUR_PLACE = '69.20432,41.31999';
 
+/**
+ * A reference the draw stop measures the area against instead of its ring: a triangle of about 2 km in the countryside
+ * just west of the city line (near 69.14° E at this latitude, tashkent.geojson), some 6 km from the area.
+ */
+export const TOUR_REFERENCE: readonly [number, number][] = [
+  [69.105, 41.326],
+  [69.127, 41.314],
+  [69.106, 41.3],
+];
+
 /** The area's corners, for the stop that draws it one by one. */
 export const tourAreaCorners = (): [number, number][] => TOUR_AREA.split('_').map((pair) => pair.split(',').map(Number) as [number, number]);
 
 export const TOUR: readonly TourStop[] = [
   { id: 'country', path: 'uzbekistan', durationMs: 8000, script: 'marks', movesMs: 4000 },
   { id: 'night', path: 'uzbekistan', query: 'part=night', focus: '.country__parts', block: 'nearest', durationMs: 7000, lead: { clicks: 1 }, movesMs: 1000 },
-  { id: 'city', path: 'map/tashkent', focus: '.figure', durationMs: 8000, script: 'hover', lead: { clicks: 1 }, movesMs: 4800 },
+  { id: 'city', path: 'map/tashkent', focus: '.figure', durationMs: 10000, script: 'hover', lead: { clicks: 1 }, movesMs: 6000 },
   { id: 'search', path: 'map/tashkent', focus: '.find', block: 'nearest', durationMs: 11000, script: 'search', movesMs: 7000 },
   { id: 'place', path: 'map/tashkent', query: `place=${TOUR_PLACE}`, focus: '.panel__title', durationMs: 10000, script: 'ground', lead: { clicks: 1 }, movesMs: 8800 },
   { id: 'fly', path: 'map/tashkent', durationMs: 14000, script: 'fly', movesMs: 12500 },
   { id: 'causes', path: 'map/tashkent', query: 'mode=causes', focus: '.tool__section', block: 'nearest', durationMs: 10000, script: 'section', lead: { clicks: 1 }, movesMs: 7600 },
-  { id: 'physics', path: 'map/tashkent', focus: '.factors', durationMs: 9000, script: 'other', lead: { clicks: 1 }, movesMs: 5800 },
-  { id: 'layers', path: 'map/tashkent', query: 'layer=kStar', focus: '.layer-key', block: 'nearest', durationMs: 11000, script: 'menu', lead: { clicks: 2 }, movesMs: 7400 },
+  { id: 'physics', path: 'map/tashkent', focus: '.factors', durationMs: 10000, script: 'other', lead: { clicks: 1 }, movesMs: 6200 },
+  { id: 'layers', path: 'map/tashkent', query: 'layer=kStar', focus: '.layer-key', block: 'nearest', durationMs: 13000, script: 'menu', lead: { clicks: 2 }, movesMs: 10600 },
   { id: 'swipe', path: 'map/tashkent', query: 'swipe=1', focus: '.swipe__bar', block: 'nearest', durationMs: 10000, script: 'swipe', lead: { clicks: 1 }, movesMs: 7500 },
-  { id: 'exposure', path: 'map/tashkent', query: 'people=1', focus: '.exposure-block', open: true, durationMs: 9000, script: 'rows', lead: { clicks: 1 }, movesMs: 4000 },
-  { id: 'draw', path: 'map/tashkent', focus: '.tool__map', block: 'nearest', durationMs: 10000, script: 'draw', movesMs: 8200 },
+  { id: 'exposure', path: 'map/tashkent', query: 'people=1', focus: '.exposure-block', open: true, durationMs: 9000, script: 'rows', lead: { clicks: 1 }, movesMs: 6600 },
+  { id: 'draw', path: 'map/tashkent', focus: '.tool__map', block: 'nearest', durationMs: 14000, script: 'draw', movesMs: 13600 },
   { id: 'measure', path: 'map/tashkent', query: `area=${TOUR_AREA}&measure=cool_roofs`, focus: '.area-measure', open: true, durationMs: 12000, script: 'slider', movesMs: 10500 },
-  { id: 'export', path: 'map/tashkent', focus: '.panel__foot', durationMs: 7000, script: 'export', movesMs: 3600 },
-  { id: 'report', path: 'map/tashkent', query: 'report=1', durationMs: 8000, lead: { clicks: 1, scroll: true }, movesMs: 1000 },
+  { id: 'export', path: 'map/tashkent', focus: '.panel__foot', durationMs: 6000, script: 'export', movesMs: 3600 },
+  { id: 'report', path: 'map/tashkent', query: 'report=1', durationMs: 7000, lead: { clicks: 1, scroll: true }, movesMs: 1000 },
   { id: 'check', path: 'method/tashkent', focus: '.station-check', durationMs: 10000, script: 'checks', lead: { clicks: 2, scroll: true }, movesMs: 5600 },
   { id: 'about', path: 'about/tashkent', durationMs: 6000, lead: { clicks: 1 }, movesMs: 1000 },
 ];

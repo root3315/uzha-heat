@@ -1,6 +1,6 @@
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import { easeInOut, type Point } from '../domain/demoCursor';
-import { TOUR_PLACE, tourAreaCorners, type TourScript } from '../domain/tour';
+import { TOUR_PLACE, TOUR_REFERENCE, tourAreaCorners, type TourScript } from '../domain/tour';
 import type { LonLat } from '../domain/transect';
 import { mainMapOnPage } from '../map/settle';
 import { demoCursor } from './demoCursorApi';
@@ -33,6 +33,15 @@ function setValue(input: HTMLInputElement, value: string): void {
 
 const lonLat = (pair: string) => pair.split(',').map(Number) as LonLat;
 
+/** Chooses an option of a select the way a reader does, so React hears it. */
+function setSelect(select: HTMLSelectElement, value: string): void {
+  Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set?.call(select, value);
+  select.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+/** The pill of a two-way switch that is not pressed: the other choice. */
+const otherChoice = (switchSelector: string) => shown(`${switchSelector} .segmented button:not([aria-pressed="true"])`);
+
 const middle = (element: Element | null): Point | null => {
   if (!element?.isConnected) return null;
   const r = element.getBoundingClientRect();
@@ -51,7 +60,10 @@ async function hover(alive: Alive) {
   for (const point of path) {
     if (!alive() || !(await demoCursor.moveTo(() => onMap(point), { hover: true, ms: 1000 }))) return;
   }
-  if (await wait(500, alive)) void demoCursor.park();
+  // The heat island by the average rather than the median: the figure under the city's answer moves.
+  const average = otherChoice('.figure__island');
+  if (average && alive()) await demoCursor.click(average);
+  void demoCursor.park();
 }
 
 /** Types a name into the search, letter by letter, and takes the first suggestion. */
@@ -114,7 +126,11 @@ async function section(alive: Alive) {
 async function rows(alive: Alive) {
   if (!demoCursor.active || !(await wait(500, alive))) return;
   const row = shown('.exposure-block .exposure__row--button');
-  if (row && (await demoCursor.click(row))) void demoCursor.park();
+  if (row && !(await demoCursor.click(row))) return;
+  // The day surface as its 200 m squares rather than isotherms.
+  const pixels = otherChoice('.map-layers');
+  if (pixels && (await wait(600, alive))) await demoCursor.click(pixels);
+  void demoCursor.park();
 }
 
 /** The orbit of the 3D stop: how long, and where the bearing, tilt and zoom end. */
@@ -180,10 +196,19 @@ async function fly(alive: Alive) {
 /** Opens the note under the physics chart that says what Other holds. */
 async function other(alive: Alive) {
   const details = await element<HTMLDetailsElement>('.factors__other', alive);
-  if (!details || !(await wait(3600, alive))) return;
+  if (!details || !(await wait(demoCursor.active ? 800 : 4500, alive))) return;
   const summary = details.querySelector('summary');
   if (!details.open) await demoCursor.click(summary ?? details, { action: () => (details.open = true) });
   details.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'nearest' });
+  // One factor group left out: its share moves into Other, which grows.
+  const toggles = demoCursor.active ? document.querySelector<HTMLDetailsElement>('.factors .toggles') : null;
+  const toggleSummary = toggles?.querySelector('summary');
+  if (toggles && toggleSummary && alive() && (await demoCursor.click(toggleSummary))) {
+    const box = toggles.querySelector('input[type="checkbox"]:checked');
+    if (box && alive()) await demoCursor.click(box.closest('label') ?? box, { ms: 500 });
+    // Down to Other, grown by what the group held.
+    details.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
   void demoCursor.park();
 }
 
@@ -193,11 +218,17 @@ async function menu(alive: Alive) {
   if (!button || !(await wait(1200, alive))) return;
   if (button.getAttribute('aria-expanded') !== 'true') await demoCursor.click(button);
   if (demoCursor.active) {
-    const items = [...document.querySelectorAll('.map-layers__item')].slice(0, 5);
+    const items = [...document.querySelectorAll('.map-layers__item')].slice(0, 3);
     for (const item of items) if (!(await demoCursor.moveTo(item, { hover: true, ms: 450 }))) return;
-    if (!(await wait(800, alive))) return;
+    // The night surface on top of the sunlight absorbed, then the two swapped.
+    const top = document.querySelector<HTMLSelectElement>('.map-layers__top select');
+    if (top && [...top.options].some((option) => option.value === 'night')) {
+      if (!(await demoCursor.click(top, { action: () => setSelect(top, 'night') })) || !(await wait(1200, alive))) return;
+    }
   } else if (!(await wait(4500, alive))) return;
   if (button.isConnected && button.getAttribute('aria-expanded') === 'true') await demoCursor.click(button);
+  const swap = demoCursor.active ? shown('.layer-key__actions button') : null;
+  if (swap && alive()) await demoCursor.click(swap);
   void demoCursor.park();
 }
 
@@ -229,16 +260,27 @@ async function draw(alive: Alive) {
   const map = mainMapOnPage();
   if (!button || !map || !(await wait(300, alive))) return;
   if (!(await demoCursor.click(button))) return;
-  const lons = corners.map(([lon]) => lon);
-  const lats = corners.map(([, lat]) => lat);
+  // Framed with the reference in the countryside to its west, drawn next.
+  const lons = [...corners, ...TOUR_REFERENCE].map(([lon]) => lon);
+  const lats = [...corners, ...TOUR_REFERENCE].map(([, lat]) => lat);
   map.fitBounds([Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)], { padding: FRAME_PADDING_PX, duration: CAMERA_MS, easing: easeInOut });
   if (!(await wait(CAMERA_MS, alive))) return;
+  if (!(await drawCorners(corners, alive))) return;
+  // Measured against an own reference instead of the ring: Use as reference, three corners, Finish.
+  const useReference = await element<HTMLElement>('.area__reference > button', alive, 3000);
+  if (!useReference || !alive()) return;
+  useReference.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  if (!(await demoCursor.click(useReference)) || !(await drawCorners(TOUR_REFERENCE, alive))) return;
+  void demoCursor.park();
+}
+
+/** Clicks the corners of a shape on the map, then Finish. */
+async function drawCorners(corners: readonly LonLat[], alive: Alive): Promise<boolean> {
   for (const corner of corners) {
-    if (!alive() || !(await demoCursor.click(() => onMap(corner), { hover: true, ms: 450 }))) return;
+    if (!alive() || !(await demoCursor.click(() => onMap(corner), { hover: true, ms: 380 }))) return false;
   }
   const finish = shown('.map-draw .pill--ink');
-  if (finish && alive()) await demoCursor.click(finish);
-  void demoCursor.park();
+  return Boolean(finish && alive() && (await demoCursor.click(finish)));
 }
 
 /** Where a range input's thumb is for its value, on the screen. */
