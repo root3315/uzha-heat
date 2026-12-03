@@ -501,6 +501,7 @@ export function Tool({ model, cities, onCity }: ToolProps) {
     <button
       type="button"
       className={narrow ? 'pill pill--small' : 'map-3d'}
+      data-tour="3d"
       aria-pressed={threeD}
       aria-label={threeD ? t.flat : t.threeD}
       title={threeD ? t.flatShort : t.threeDShort}
@@ -513,6 +514,7 @@ export function Tool({ model, cities, onCity }: ToolProps) {
     <button
       type="button"
       className="pill pill--small"
+      data-tour="swipe"
       aria-pressed={comparing}
       title={SWIPE_TEXTS[locale].compare}
       onClick={() => setSwipe(comparing ? null : SWIPE_START)}
@@ -551,7 +553,7 @@ export function Tool({ model, cities, onCity }: ToolProps) {
     </button>
   );
   const areaButton = (
-    <button type="button" className="pill pill--small" aria-pressed={areaDraft !== null} aria-label={ta.toolLabel} onClick={toggleArea}>
+    <button type="button" className="pill pill--small" data-tour="area" aria-pressed={areaDraft !== null} aria-label={ta.toolLabel} onClick={toggleArea}>
       {areaDraft !== null ? ta.toolOn : ta.tool}
     </button>
   );
@@ -576,7 +578,7 @@ export function Tool({ model, cities, onCity }: ToolProps) {
     </div>
   );
   const reportButton = (
-    <button ref={reportButtonRef} type="button" className="pill pill--small" onClick={() => setReporting(true)}>
+    <button ref={reportButtonRef} type="button" className="pill pill--small" data-tour="report" onClick={() => setReporting(true)}>
       {t.report}
     </button>
   );
@@ -624,7 +626,7 @@ export function Tool({ model, cities, onCity }: ToolProps) {
       </p>
       <p className="panel__sources">
         {sourcesLine(detail, locale)}{' '}
-        <Link className="text-link" href={methodHref(detail.city.id)}>
+        <Link className="text-link" data-tour="method" href={methodHref(detail.city.id)}>
           {t.howCalculated}
         </Link>
       </p>
@@ -675,11 +677,11 @@ export function Tool({ model, cities, onCity }: ToolProps) {
                 {drawing ? t.drawing : t.section}
               </button>
               {areaButton}
-              <button type="button" className="pill pill--small" aria-pressed={mode === 'causes'} onClick={toggleMode}>
+              <button type="button" className="pill pill--small" data-tour="causes" aria-pressed={mode === 'causes'} onClick={toggleMode}>
                 {t.causes}
               </button>
               {hasPeople && (
-                <button type="button" className="pill pill--small" aria-pressed={people} onClick={() => setPeople(!people)}>
+                <button type="button" className="pill pill--small" data-tour="people" aria-pressed={people} onClick={() => setPeople(!people)}>
                   {t.people}
                 </button>
               )}

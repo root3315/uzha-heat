@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { leadMs } from './demoCursor';
 import { areaProblem, selfIntersects } from './drawnArea';
 import { readSharedArea, readSharedLayer, readSharedMeasure, readSharedPanels, readSharedPart, readSharedView } from './shareLink';
 import { TOUR, TOUR_AREA, TOUR_PLACE, TOUR_TOTAL_MS, tourAreaCorners, tourAuto, tourHref, tourProgress, tourStep } from './tour';
@@ -31,14 +32,23 @@ describe('tour', () => {
     expect([...paths].sort()).toEqual(['about', 'map', 'method', 'uzbekistan']);
   });
 
-  it('plays on its own in about two and a half minutes, each stop 6–14 s', () => {
+  it('plays on its own in under three minutes with the cards, each stop 6–14 s', () => {
     for (const stop of TOUR) {
       expect(stop.durationMs).toBeGreaterThanOrEqual(6000);
       expect(stop.durationMs).toBeLessThanOrEqual(14000);
     }
-    // The stops' own time; waits for pages to settle add a second or two each, for a video under three minutes.
+    // The stops' own time; waits for pages to settle add a moment each, for a video under three minutes.
     expect(TOUR_TOTAL_MS).toBeGreaterThanOrEqual(140_000);
-    expect(TOUR_TOTAL_MS).toBeLessThanOrEqual(150_000);
+    expect(TOUR_TOTAL_MS).toBeLessThanOrEqual(170_000);
+  });
+
+  it('leaves room in each stop for its own moves and the pointer’s way into the next', () => {
+    TOUR.forEach((stop, i) => {
+      const next = TOUR[i + 1];
+      expect((stop.movesMs ?? 0) + leadMs(next?.lead)).toBeLessThanOrEqual(stop.durationMs);
+    });
+    // The first stop is where the tour starts: nothing leads into it.
+    expect(TOUR[0]?.lead).toBeUndefined();
   });
 
   it('opens on each stop exactly the state it talks about', () => {

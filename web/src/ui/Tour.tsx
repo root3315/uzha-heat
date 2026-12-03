@@ -1,10 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { leadMs } from '../domain/demoCursor';
 import { TOUR, TOUR_EXIT, tourAuto, tourHref, tourProgress, tourStep, type TourStop } from '../domain/tour';
 import { mapsSettled } from '../map/settle';
+import { DemoCursor } from './DemoCursor';
+import { demoCursor } from './demoCursorApi';
 import { prefersReducedMotion } from './hooks';
 import { useLocale } from './locale';
 import { navigate, useRoute } from './routing';
 import { TOUR_TEXTS } from './tour.texts';
+import { runLead } from './tourLeads';
+import { prewarmTour } from './tourPrewarm';
 import { runTourScript } from './tourScripts';
 
 const BASE = import.meta.env.BASE_URL;
@@ -55,14 +60,16 @@ const CARD_GAP_PX = 30;
 const MAX_RESCROLLS = 3;
 /** How long the soft ring stays round what a stop shows, ms. */
 const RING_MS = 2600;
+/** How long the tour waits past a stop's time for the pointer to finish clicking its way into the next, at most, ms. */
+const LEAD_GRACE_MS = 1500;
 
 /**
  * Brings the stop's element into view once it exists (maps and panels mount a moment after the route changes) and
  * reports the stop ready when it is on screen and every map has stopped moving and loading. A block of the panel lands
  * at the top (under the fixed bar, by its scroll-margin), so the card at the bottom covers nothing of it; a `<details>`
- * the stop names is opened.
+ * the stop names is opened, unless the pointer is to open it by hand.
  */
-function useSettle(stop: TourStop | null, step: number | null, onReady: () => void) {
+function useSettle(stop: TourStop | null, step: number | null, byHand: boolean, onReady: () => void) {
   const latest = useRef(onReady);
   latest.current = onReady;
   useEffect(() => {
@@ -79,7 +86,7 @@ function useSettle(stop: TourStop | null, step: number | null, onReady: () => vo
       if (!shownAt) {
         const element = stop.focus ? document.querySelector<HTMLElement>(stop.focus) : null;
         if (element) {
-          if (stop.open && element instanceof HTMLDetailsElement) element.open = true;
+          if (stop.open && !byHand && element instanceof HTMLDetailsElement) element.open = true;
           bring(element);
           element.classList.add('is-toured');
           ring = window.setTimeout(() => element.classList.remove('is-toured'), RING_MS);
@@ -106,7 +113,15 @@ function useSettle(stop: TourStop | null, step: number | null, onReady: () => vo
       window.cancelAnimationFrame(frame);
       window.clearTimeout(ring);
     };
-  }, [stop, step]);
+  }, [stop, step, byHand]);
+}
+
+/** Opens a stop's `<details>` with the pointer: a click on its summary, as a reader opens it. */
+async function openByHand(stop: TourStop): Promise<void> {
+  const details = stop.focus ? document.querySelector(stop.focus) : null;
+  if (!(details instanceof HTMLDetailsElement) || details.open) return;
+  const summary = details.querySelector(':scope > summary');
+  await demoCursor.click(summary ?? details, { action: () => (details.open = true) });
 }
 
 /**
@@ -188,34 +203,58 @@ export function Tour() {
     window.dispatchEvent(new CustomEvent('uzha:tour', { detail: { step, title: words?.title ?? '', say: words?.say ?? '', startedAt: Date.now() } }));
   }, [step]);
 
-  useSettle(stop, step, () => setReadyStep(step));
+  // Playing on its own, a pointer does what the tour does; under reduced motion there is none and it all happens at once.
+  const byHand = auto && !prefersReducedMotion();
+  useSettle(stop, step, byHand, () => setReadyStep(step));
 
   // Once the page has settled the stop makes its move, if it has one; leaving the stop stops it.
   useEffect(() => {
-    if (!ready || !stop?.script) return undefined;
+    if (!ready || !stop) return undefined;
+    // What the later stops load starts now, so none of them waits on screen.
+    prewarmTour();
     let alive = true;
-    runTourScript(stop.script, () => alive, t);
+    const play = async () => {
+      if (byHand && stop.open) await openByHand(stop);
+      if (stop.script && alive) await runTourScript(stop.script, () => alive, t);
+      else if (alive) void demoCursor.park();
+    };
+    void play();
     return () => {
       alive = false;
     };
   }, [ready, stop]);
 
+  // The step on screen, for a lead to know it is still on the stop it began on.
+  const stepRef = useRef(step);
+  stepRef.current = step;
+  // The pointer's way into the next stop: started near the end of this one, done before it is left.
+  const lead = useRef<{ step: number | null; started: boolean; done: boolean }>({ step: null, started: false, done: false });
+
   // Playing on its own: the bar fills over the stop's time from the moment it is ready, then the next stop comes.
   const elapsed = useRef(0);
   useEffect(() => {
     elapsed.current = 0;
+    lead.current = { step, started: false, done: false };
     if (barRef.current) barRef.current.style.transform = 'scaleX(0)';
   }, [step]);
   useEffect(() => {
     if (!auto || !ready || ended || !stop || step === null || paused) return undefined;
     let last = performance.now();
     let frame = 0;
+    const next = step < TOUR.length ? TOUR[step] : null;
+    const leadTime = byHand && next ? leadMs(next.lead) : 0;
     const tick = (now: number) => {
       elapsed.current += Math.max(0, now - last);
       last = now;
       const progress = tourProgress(elapsed.current, stop.durationMs);
       if (barRef.current) barRef.current.style.transform = `scaleX(${progress})`;
-      if (progress < 1) frame = window.requestAnimationFrame(tick);
+      const leading = lead.current;
+      if (next && leadTime > 0 && leading.step === step && !leading.started && elapsed.current >= stop.durationMs - leadTime) {
+        leading.started = true;
+        void runLead(next.id, () => stepRef.current === step).finally(() => (leading.done = true));
+      }
+      const leadPending = leading.started && !leading.done && elapsed.current < stop.durationMs + LEAD_GRACE_MS;
+      if (progress < 1 || leadPending) frame = window.requestAnimationFrame(tick);
       else if (step < TOUR.length) go(step + 1);
       else finish();
     };
@@ -253,74 +292,78 @@ export function Tour() {
 
   if (step === null || !stop) return null;
   const words = t.stops[stop.id];
+  const cursor = byHand && <DemoCursor />;
   const leave = (path: string) => {
     window.sessionStorage.removeItem(KEY);
     window.sessionStorage.removeItem(AUTO_KEY);
     navigate(`${BASE}${path}`);
   };
   return (
-    <aside
-      ref={cardRef}
-      className={auto && paused && !ended ? 'tour is-paused' : 'tour'}
-      aria-label={t.label}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-      // Only a keyboard's focus holds the tour; a click's would keep it paused after the pointer has gone.
-      onFocus={(event) => setFocused(event.target.matches(':focus-visible'))}
-      onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false);
-      }}
-    >
-      <div ref={innerRef} key={contentKey} className="tour__inner" aria-live="polite">
-        {ended ? (
-          <>
-            <p className="tour__count">{t.label}</p>
-            <h2 className="tour__title">{t.doneTitle}</h2>
-            <p className="tour__say">{t.doneSay}</p>
-            <div className="tour__buttons">
-              <button type="button" className="pill pill--small" onClick={() => leave('about/tashkent')}>
-                {t.about}
-              </button>
-              <button type="button" className="pill pill--small pill--ink" onClick={() => leave(TOUR_EXIT)}>
-                {t.openMap} →
-              </button>
-            </div>
-          </>
-        ) : (
-          <>
-            <p className="tour__count">
-              {t.label} · {t.of(step, TOUR.length)}
-            </p>
-            <h2 className="tour__title">{words?.title}</h2>
-            <p className="tour__say">{words?.say}</p>
-            <div className="tour__buttons">
-              <button type="button" className="pill pill--small" onClick={() => leave(stop.path)}>
-                {t.end}
-              </button>
-              <span className="tour__nav">
-                {auto && (
-                  <button type="button" className="pill pill--small" aria-pressed={held} onClick={() => setHeld(!held)}>
-                    {held ? t.play : t.pause}
-                  </button>
-                )}
-                {step > 1 && (
-                  <button type="button" className="pill pill--small" onClick={() => go(step - 1)}>
-                    {t.back}
-                  </button>
-                )}
-                <button type="button" className="pill pill--small pill--ink" onClick={() => (step < TOUR.length ? go(step + 1) : setEndedStep(step))}>
-                  {t.next} →
+    <>
+      {cursor}
+      <aside
+        ref={cardRef}
+        className={auto && paused && !ended ? 'tour is-paused' : 'tour'}
+        aria-label={t.label}
+        onMouseEnter={() => setHovered(true)}
+        onMouseLeave={() => setHovered(false)}
+        // Only a keyboard's focus holds the tour; a click's would keep it paused after the pointer has gone.
+        onFocus={(event) => setFocused(event.target.matches(':focus-visible'))}
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false);
+        }}
+      >
+        <div ref={innerRef} key={contentKey} className="tour__inner" aria-live="polite">
+          {ended ? (
+            <>
+              <p className="tour__count">{t.label}</p>
+              <h2 className="tour__title">{t.doneTitle}</h2>
+              <p className="tour__say">{t.doneSay}</p>
+              <div className="tour__buttons">
+                <button type="button" className="pill pill--small" onClick={() => leave('about/tashkent')}>
+                  {t.about}
                 </button>
-              </span>
-            </div>
-          </>
+                <button type="button" className="pill pill--small pill--ink" onClick={() => leave(TOUR_EXIT)}>
+                  {t.openMap} →
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <p className="tour__count">
+                {t.label} · {t.of(step, TOUR.length)}
+              </p>
+              <h2 className="tour__title">{words?.title}</h2>
+              <p className="tour__say">{words?.say}</p>
+              <div className="tour__buttons">
+                <button type="button" className="pill pill--small" onClick={() => leave(stop.path)}>
+                  {t.end}
+                </button>
+                <span className="tour__nav">
+                  {auto && (
+                    <button type="button" className="pill pill--small" aria-pressed={held} onClick={() => setHeld(!held)}>
+                      {held ? t.play : t.pause}
+                    </button>
+                  )}
+                  {step > 1 && (
+                    <button type="button" className="pill pill--small" onClick={() => go(step - 1)}>
+                      {t.back}
+                    </button>
+                  )}
+                  <button type="button" className="pill pill--small pill--ink" onClick={() => (step < TOUR.length ? go(step + 1) : setEndedStep(step))}>
+                    {t.next} →
+                  </button>
+                </span>
+              </div>
+            </>
+          )}
+        </div>
+        {auto && !ended && (
+          <span className="tour__progress" aria-hidden="true">
+            <span ref={barRef} className="tour__progress-bar" />
+          </span>
         )}
-      </div>
-      {auto && !ended && (
-        <span className="tour__progress" aria-hidden="true">
-          <span ref={barRef} className="tour__progress-bar" />
-        </span>
-      )}
-    </aside>
+      </aside>
+    </>
   );
 }
