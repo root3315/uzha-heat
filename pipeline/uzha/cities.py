@@ -99,6 +99,15 @@ CITIES = {
         bbox=(60.58, 41.52, 60.68, 41.59),
         wiki_title="Ургенч",
     ),
+    "termez": City(
+        id="termez",
+        name="Термез",
+        name_en="Termez",
+        country="Узбекистан",
+        center=(67.2832, 37.2442),
+        bbox=(67.23, 37.20, 67.32, 37.26),
+        wiki_title="Термез",
+    ),
 }
 
 
