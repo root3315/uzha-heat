@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { leadMs } from '../domain/demoCursor';
 import { TOUR, TOUR_EXIT, tourAuto, tourHref, tourProgress, tourStep, type TourStop } from '../domain/tour';
-import { mapsSettled } from '../map/settle';
+import { mapsScanning, mapsSettled } from '../map/settle';
 import { DemoCursor } from './DemoCursor';
 import { demoCursor } from './demoCursorApi';
 import { prefersReducedMotion } from './hooks';
@@ -26,6 +26,8 @@ export interface TourState {
   auto: boolean;
   ready: boolean;
   done: boolean;
+  /** A map is scanning or revealing a layer (see map/layerScan.ts); also announced as a `uzha:scan` event. */
+  scanning: boolean;
 }
 
 declare global {
@@ -265,8 +267,15 @@ export function Tour() {
   // The contract a recorder reads.
   useEffect(() => {
     if (step === null) delete window.__uzhaTour;
-    else window.__uzhaTour = { step, total: TOUR.length, auto, ready, done: ended };
+    else window.__uzhaTour = { step, total: TOUR.length, auto, ready, done: ended, scanning: mapsScanning() };
   }, [step, auto, ready, ended]);
+  useEffect(() => {
+    const onScan = (event: Event) => {
+      if (window.__uzhaTour) window.__uzhaTour.scanning = (event as CustomEvent<{ scanning: boolean }>).detail.scanning;
+    };
+    window.addEventListener('uzha:scan', onScan);
+    return () => window.removeEventListener('uzha:scan', onScan);
+  }, []);
 
   useEffect(() => {
     if (step === null) return undefined;

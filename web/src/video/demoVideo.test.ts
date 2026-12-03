@@ -17,6 +17,7 @@ import {
   formatSrt,
   joinedLength,
   shiftCues,
+  showable,
   srtTime,
   steadyFrames,
   stepCues,
@@ -141,6 +142,17 @@ describe('demo video: frames and fades', () => {
 });
 
 describe('demo video: cutting the waits out', () => {
+  it('keeps a settled stop and a layer scanning in, cuts a veil, a loading page and plain waiting', () => {
+    const page = { ready: false, scanning: false, veiled: false, loading: false };
+    expect(showable({ ...page, ready: true })).toBe(true);
+    expect(showable({ ...page, scanning: true })).toBe(true);
+    expect(showable(page)).toBe(false);
+    expect(showable({ ...page, ready: true, veiled: true })).toBe(false);
+    expect(showable({ ...page, scanning: true, veiled: true })).toBe(false);
+    expect(showable({ ...page, scanning: true, loading: true })).toBe(false);
+    expect(showable({ ready: true, veiled: false, loading: false })).toBe(true);
+  });
+
   const samples = [
     { t: 0, show: false },
     { t: 1, show: true },

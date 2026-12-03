@@ -224,6 +224,20 @@ export function tourRoom(introSec: number, outroSec: number, fade: number, capSe
 export const joinedLength = (durations: readonly number[], fade: number): number =>
   durations.reduce((sum, duration) => sum + duration, 0) - fade * Math.max(0, durations.length - 1);
 
+/** What the page says at a moment of the recording: the tour's state and whether a veil or loading page is up. */
+export interface PageMoment {
+  ready: boolean;
+  /** A map is scanning or revealing a layer: a change worth watching, though the stop is not settled. */
+  scanning?: boolean;
+  veiled: boolean;
+  loading: boolean;
+}
+
+/** Whether a moment goes into the video: a settled stop or a scan over a drawn map; never a veil or a loading page. */
+export function showable({ ready, scanning = false, veiled, loading }: PageMoment): boolean {
+  return (ready || scanning) && !veiled && !loading;
+}
+
 /** Whether the tour could be shown at a moment of the recording: its stop settled and its map drawn. */
 export interface ShowSample {
   t: number;
