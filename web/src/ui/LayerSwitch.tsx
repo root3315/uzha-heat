@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { INK_ALPHA, isInkLayer, isPhysicsLayer, LAYER_SPECS, legendClasses, type MapLayer, type MapOverlay, type MenuGroup } from '../domain/layers';
+import { INK_ALPHA, isInkLayer, isPhysicsLayer, LAYER_SPECS, legendClasses, reasonGroup, type MapLayer, type MapOverlay, type MenuGroup } from '../domain/layers';
 import type { Locale } from '../i18n/locale';
 import type { PhysicsSolve } from './cityPhysics';
 import { DATA_STATUS_TEXTS } from './dataStatus.texts';
@@ -99,8 +99,8 @@ function LayerPopover({ menu, layer, onChange, beside }: Omit<LayerMenuProps, 'c
       </div>
       {open && (
         <div id={listId} className="map-layers__list" role="group" aria-label={t.switchLabel}>
-          {menu.map((group) => {
-            const blocked = group.items.some((item) => item.blocked !== null);
+          {menu.map((group, index) => {
+            const blocked = index === reasonGroup(menu);
             return (
               <fieldset key={group.group} className="map-layers__group">
                 <legend className="map-layers__heading">{t.groups[group.group]}</legend>

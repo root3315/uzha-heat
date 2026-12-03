@@ -100,6 +100,15 @@ export interface MenuGroup {
 }
 
 /**
+ * The group after which the menu says why layers are greyed out: the last one that has such a layer, −1 for none.
+ * The reason is the same for every one of them, so it is said once.
+ */
+export function reasonGroup(menu: readonly MenuGroup[]): number {
+  for (let i = menu.length - 1; i >= 0; i--) if (menu[i]?.items.some((item) => item.blocked !== null)) return i;
+  return -1;
+}
+
+/**
  * The layer menu for this city, by group. The temperature always; the night once its file is in. With the physics
  * published its layers replace the older energy split; without it they stay in the menu, greyed out with the reason,
  * except where the older split stands in.

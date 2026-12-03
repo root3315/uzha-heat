@@ -13,6 +13,7 @@ import logging
 from pathlib import Path
 
 from .uzha.cities import CITIES, City, get_city
+from .uzha.export import mark_city_file
 from .uzha.night import PLATFORM, night_document
 from .validate import DATA_DIR, city_document, city_outline, fetch_bbox_of, modis_products, period_of
 
@@ -30,6 +31,7 @@ def export_city(city: City, directory: Path = DATA_DIR) -> Path:
     path = night_path(city.id, directory)
     document = night_document(product, period.label, fetch_bbox_of(outline))
     path.write_text(json.dumps(document, ensure_ascii=False, separators=(",", ":"), allow_nan=False), encoding="utf-8")
+    mark_city_file(directory / "cities.json", city.id, "night")
     log.info("written %s (%d x %d pixels)", path, document["grid"]["nx"], document["grid"]["ny"])
     return path
 

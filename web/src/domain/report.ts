@@ -87,8 +87,8 @@ export interface CauseLine {
 }
 
 /** Every factor over the hottest tenth: what it adds on average and how often it is the main one. Largest first. */
-export function hotTenthCauses(detail: CityDetail, hotspot: PlaceProfile): CauseLine[] {
-  const leads = new Map(dominantShares(detail, hottestTenth(detail)).map((s) => [s.key, s.share]));
+export function hotTenthCauses(detail: CityDetail, inside: readonly boolean[], hotspot: PlaceProfile): CauseLine[] {
+  const leads = new Map(dominantShares(detail, hottestTenth(detail, inside)).map((s) => [s.key, s.share]));
   return detail.features
     .map((f) => ({ key: f.key, value: hotspot.contributions[f.key] ?? 0, leads: leads.get(f.key) ?? 0 }))
     .filter((c) => !isNegligible(c.value) || c.leads > 0)

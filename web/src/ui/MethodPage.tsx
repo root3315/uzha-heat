@@ -258,7 +258,7 @@ function PhysicsSection({ physics, main, detail }: { physics: CityPhysics; main:
   const t = useTexts(METHOD_TEXTS).physics;
   const words = useTexts(PHYSICS_TEXTS);
   const { formatDeg, formatDegSigned, formatNumber, formatPercent } = useFormats();
-  const { skill, fluxes, budget } = physics;
+  const { skill, fluxes, budget, fittedParams } = physics;
   const r2 = (value: number) => formatNumber(value, 2);
   const range = (r: Range) => t.range(formatDegSigned(r.mid, 2), formatDegSigned(r.low, 2), formatDegSigned(r.high, 2));
   const scenarios = orderedScenarios(physics.scenarios);
@@ -287,7 +287,7 @@ function PhysicsSection({ physics, main, detail }: { physics: CityPhysics; main:
         {t.verdict[compareSkill(skill.physics.r2, main.r2)]}
         {skill.hybrid && ` ${t.hybridNote}`}
       </p>
-      <ModelCheck detail={detail} outOfFold={skill.physics} />
+      <ModelCheck detail={detail} outOfFold={skill.physics} fittedParams={fittedParams} />
       {fluxes && (
         <>
           <p>{t.fluxesLead}</p>

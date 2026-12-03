@@ -31,8 +31,11 @@ export interface PanelContent {
   /** What the causes leave of the difference from the city mean, so the numbers add up; null when it rounds to nothing. */
   unexplained: { label: string; value: number } | null;
   advice: Advice;
-  /** Where the sunlight goes: the picked cell, or the hottest tenth for the city. Null without energy data. */
-  energy: { title: string; view: EnergyView } | null;
+  /**
+   * Where the sunlight goes: the picked cell, or the hottest tenth for the city. Null without energy data.
+   * `estimateTitle` names it where the city's physics model is not published: there it is only the simple balance.
+   */
+  energy: { title: string; estimateTitle: string; view: EnergyView } | null;
   /** The picked cell for "what if"; null for the whole city and on an airfield or a rail yard. */
   whatIfCell: number | null;
 }
@@ -71,7 +74,7 @@ export function panelContent(model: CityModel, place: PlaceProfile | null, place
   const remainder = unexplainedPart(subject, stats.lstMean);
   const unexplained = cause && !isNegligible(remainder) ? { label: ANSWER_TEXTS[locale].unexplained, value: remainder } : null;
 
-  const fluxes = place?.cell !== undefined ? cellFluxes(detail, place.cell) : meanFluxes(detail, hottestTenth(detail));
+  const fluxes = place?.cell !== undefined ? cellFluxes(detail, place.cell) : meanFluxes(detail, hottestTenth(detail, model.inside));
   const energy = energyView(detail, fluxes, subject.values, locale);
 
   return {
@@ -85,7 +88,7 @@ export function panelContent(model: CityModel, place: PlaceProfile | null, place
     rest,
     unexplained,
     advice: place && site ? { kind: 'none', text: [siteNote(site, locale)] } : advise(detail, subject, model.cityMeans, locale),
-    energy: energy && { title: place ? t.energyPlace : t.energyHot, view: energy },
+    energy: energy && { title: place ? t.energyPlace : t.energyHot, estimateTitle: place ? t.estimatePlace : t.estimateHot, view: energy },
     whatIfCell: place?.cell !== undefined && !site ? place.cell : null,
   };
 }

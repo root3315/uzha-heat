@@ -23,7 +23,7 @@ import { AreaStats } from './AreaStats';
 import { AREA_TEXTS } from './drawnArea.texts';
 import { useCityPhysics, usePhysicsAvailability } from './cityPhysics';
 import { LayerKey, LayerMenu } from './LayerSwitch';
-import { mapCaption, mapImageName } from './mapImage';
+import { mapCaption, mapImageKey, mapImageName, temperatureScale } from './mapImage';
 import { Link } from './Link';
 import { useLocale } from './locale';
 import { MapBar } from './MapBar';
@@ -334,7 +334,8 @@ export function Tool({ model, cities, onCity }: ToolProps) {
     if (!map) return;
     setMapImage('saving');
     const period = periodText((shownLayer === 'night' ? night?.period : detail.period.label) ?? '', locale);
-    const image = await renderMapImage(map, mapCaption(cityName(detail.city, locale), shownLayer, period, locale), readTokens());
+    const key = mapImageKey(shownLayer, shownLayer === 'lst' ? temperatureScale(model.levels) : (overlay?.scale ?? null), locale);
+    const image = await renderMapImage(map, mapCaption(cityName(detail.city, locale), shownLayer, period, locale), key, readTokens());
     if (image) downloadBlob(mapImageName(detail.city.id, shownLayer), image);
     setMapImage(image ? null : 'failed');
   };

@@ -20,6 +20,7 @@ import { readTokens } from '../map/tokens';
 import { useAsync, useWidth } from '../ui/hooks';
 import { CityPhoto } from '../ui/CityPhoto';
 import { EnergyBlock, EnergySummary } from '../ui/Energy';
+import { ENERGY_UI_TEXTS } from '../ui/ui.texts';
 import { ExposureBody } from '../ui/Exposure';
 import { EXPOSURE_TEXTS } from '../ui/exposure.texts';
 import { DataStatus } from '../ui/DataStatus';
@@ -191,6 +192,7 @@ export function Report({ model, cities, transect: current, place, onClose }: Rep
   const name = cityName(detail.city, locale);
   const physics = useAsync(loadPhysics, []);
   const cityPhysics = physics.status === 'ready' ? physics.data[detail.city.id] : undefined;
+  const energyIsEstimate = physics.status === 'ready' && !cityPhysics;
   const rangeText = (r: Range) => (
     <>
       {formatDegSigned(r.mid, 2)}
@@ -207,8 +209,8 @@ export function Report({ model, cities, transect: current, place, onClose }: Rep
   const inHeat = peopleInHeat(detail, model.inside);
   const coords = ([lon, lat]: [number, number]) => t.coords(formatNumber(lat, 3), formatNumber(lon, 3));
   const pop = detail.cells.pop;
-  const causes = useMemo(() => hotTenthCauses(detail, model.hotspot), [detail, model.hotspot]);
-  const energy = useMemo(() => cityEnergy(detail), [detail]);
+  const causes = useMemo(() => hotTenthCauses(detail, model.inside, model.hotspot), [detail, model.inside, model.hotspot]);
+  const energy = useMemo(() => cityEnergy(detail, model.inside), [detail, model.inside]);
   const measures = useMemo(
     () => recommend({ features, values: model.hotspot.values, contributions: model.hotspot.contributions, cityMeans: model.cityMeans }, locale).slice(0, 3),
     [features, model, locale],
@@ -334,7 +336,9 @@ export function Report({ model, cities, transect: current, place, onClose }: Rep
                 ]}
               />
             )}
-            {place.energy && <EnergyBlock view={place.energy.view} title={place.energy.title} />}
+            {place.energy && (
+              <EnergyBlock view={place.energy.view} title={energyIsEstimate ? place.energy.estimateTitle : place.energy.title} estimate={energyIsEstimate} />
+            )}
           </Part>
         )}
 
@@ -418,8 +422,9 @@ export function Report({ model, cities, transect: current, place, onClose }: Rep
         </Part>
 
         {energy && detail.energy && (
-          <Part n={++n} title={t.parts.physics}>
+          <Part n={++n} title={energyIsEstimate ? t.parts.energyEstimate : t.parts.physics}>
             <p className="rp-lead rp-lead--small">{cityEnergyLine(name, energy, locale)}</p>
+            {energyIsEstimate && <p className="rp-note">{ENERGY_UI_TEXTS[locale].estimate}</p>}
             <EnergySummary summary={energy} />
             <p className="rp-note">
               {t.physicsNote(energyCaveat(detail.energy, locale))}
@@ -564,7 +569,7 @@ export function Report({ model, cities, transect: current, place, onClose }: Rep
 
         {cityPhysics && (
           <Part n={++n} title={t.parts.modelCheck}>
-            <ModelCheck detail={detail} outOfFold={cityPhysics.skill.physics} />
+            <ModelCheck detail={detail} outOfFold={cityPhysics.skill.physics} fittedParams={cityPhysics.fittedParams} />
           </Part>
         )}
 

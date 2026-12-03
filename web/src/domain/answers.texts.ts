@@ -22,11 +22,8 @@ export const ANSWER_TEXTS = texts(
       ],
     },
     pattern: {
-      open: (built: string, builtGap: string, bare: { share: string; gap: string } | null, outside: string | null) =>
-        ` These are mostly open, little-built places: ${built} built up (${builtGap})` +
-        (bare ? `, ${bare.share} bare ground (${bare.gap})` : '') +
-        '.' +
-        (outside ? ` ${outside} of them lie outside the city line.` : ''),
+      open: (built: string, builtGap: string, bare: { share: string; gap: string } | null) =>
+        ` These are mostly open, little-built places: ${built} built up (${builtGap})` + (bare ? `, ${bare.share} bare ground (${bare.gap})` : '') + '.',
       denseBare: (built: string, builtGap: string, bare: string, bareGap: string) =>
         ` There, dense building is mixed with bare ground: ${built} built up (${builtGap}), ${bare} bare ground (${bareGap}).`,
       dense: (built: string, gap: string) => ` This is dense building: ${built} built up, ${gap} above the average.`,
@@ -89,11 +86,8 @@ export const ANSWER_TEXTS = texts(
       ],
     },
     pattern: {
-      open: (built, builtGap, bare, outside) =>
-        ` Это в основном открытые, мало застроенные места: застроено ${built} (${builtGap})` +
-        (bare ? `, голой земли ${bare.share} (${bare.gap})` : '') +
-        '.' +
-        (outside ? ` ${capitalize(outside)} из них за городской чертой.` : ''),
+      open: (built, builtGap, bare) =>
+        ` Это в основном открытые, мало застроенные места: застроено ${built} (${builtGap})` + (bare ? `, голой земли ${bare.share} (${bare.gap})` : '') + '.',
       denseBare: (built, builtGap, bare, bareGap) =>
         ` Там плотная застройка вперемешку с голой землёй: застроено ${built} (${builtGap}), голой земли ${bare} (${bareGap}).`,
       dense: (built, gap) => ` Это плотная застройка: застроено ${built}, на ${gap} больше среднего.`,

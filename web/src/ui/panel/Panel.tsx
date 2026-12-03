@@ -8,7 +8,7 @@ import type { MapMark } from '../../map/CityMap';
 import { cityName } from '../../domain/dataTexts';
 import { useFormats, useLocale } from '../locale';
 import type { CauseRow, PanelContent } from '../panelContent';
-import { EnergyBlock } from '../Energy';
+import { EnergyBlock, useEnergyIsEstimate } from '../Energy';
 import { ExposureBlock } from '../Exposure';
 import { CauseIcon } from '../icons';
 import { directionOf, HatchSwatch, usePatternFill } from '../patterns';
@@ -126,6 +126,7 @@ export function Panel({ model, content, header, footer, area, expanded = false, 
   const { stats } = model.detail;
   const { formatNumber, formatDegSigned } = useFormats();
   const locale = useLocale();
+  const estimate = useEnergyIsEstimate(model.detail.city.id);
   const scale = Math.max(BAR_SCALE_MIN, Math.abs(content.cause?.value ?? 0) * 1.15);
   return (
     <div className="panel">
@@ -178,7 +179,9 @@ export function Panel({ model, content, header, footer, area, expanded = false, 
       {content.isCity && <PhysicsFactors cityId={model.detail.city.id} cityName={cityName(model.detail.city, locale)} />}
       {content.whatIfCell !== null && !expanded && <SurfacesBlock detail={model.detail} cell={content.whatIfCell} />}
 
-      {content.energy && <EnergyBlock view={content.energy.view} title={content.energy.title} />}
+      {content.energy && (
+        <EnergyBlock view={content.energy.view} title={estimate ? content.energy.estimateTitle : content.energy.title} estimate={estimate} />
+      )}
       <AdviceBlock advice={content.advice} expanded={expanded} />
       {content.isCity && <DataStatus model={model} open={expanded} />}
       {footer}

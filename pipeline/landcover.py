@@ -25,6 +25,7 @@ from rasterio.warp import transform_bounds, transform_geom
 
 from .uzha import boundary
 from .uzha.cities import CITIES, City, get_city
+from .uzha.export import mark_city_file
 from .uzha.grid import WGS84, Raster
 from .uzha.sources import worldcover
 
@@ -100,6 +101,7 @@ def build(city: City) -> None:
         "classes": legend,
     }
     (OUT_DIR / f"{city.id}.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
+    mark_city_file(OUT_DIR.parent / "cities.json", city.id, "landcover")
     log.info("%s: %s", city.id, ", ".join(f"{c['key']} {c['share']:.0%}" for c in legend))
 
 

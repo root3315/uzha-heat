@@ -1,22 +1,20 @@
 import type { CityDetail } from '../data/contract';
 import { betterDirection } from './causes';
 import { dominantHeatingFactor } from './places';
-import { mean, meanAt } from './stats';
+import { meanAt } from './stats';
 
-/** What the hottest tenth of the city is made of, compared with the whole map. */
+/** What the hottest tenth of the city is made of, compared with the whole city. */
 export type HotTenthKind = 'open' | 'dense-bare' | 'dense' | 'bare' | 'mixed';
 
 export interface Share {
   /** Mean share in the hottest tenth, %. */
   hot: number;
-  /** Mean share over all cells, %. */
+  /** Mean share over the cells inside the city outline, %. */
   city: number;
 }
 
 export interface HotTenthPattern {
   kind: HotTenthKind;
-  /** Part of the hottest tenth that lies outside the city outline, 0–1. */
-  outsideShare: number;
   built: Share | null;
   bare: Share | null;
 }
@@ -26,10 +24,12 @@ const BUILT_PP = 10;
 /** Bare ground is rare everywhere, so a smaller gap already stands out. */
 const BARE_PP = 4;
 
-function share(detail: CityDetail, key: string, members: readonly number[]): Share | null {
+const cellsInside = (inside: readonly boolean[]): number[] => inside.flatMap((isIn, i) => (isIn ? [i] : []));
+
+function share(detail: CityDetail, key: string, members: readonly number[], city: readonly number[]): Share | null {
   const values = detail.cells.values[key];
   if (!values || members.length === 0) return null;
-  return { hot: meanAt(values, members), city: mean(values) };
+  return { hot: meanAt(values, members), city: meanAt(values, city) };
 }
 
 const gap = (s: Share | null) => (s ? s.hot - s.city : 0);
@@ -39,9 +39,9 @@ const gap = (s: Share | null) => (s ? s.hot - s.city : 0);
  * open, barely built land (often at the edge), dense building, bare ground, or dense building with bare ground.
  */
 export function hotTenthPattern(detail: CityDetail, members: readonly number[], inside: readonly boolean[]): HotTenthPattern {
-  const outsideShare = members.length ? members.filter((i) => !inside[i]).length / members.length : 0;
-  const built = share(detail, 'built', members);
-  const bare = share(detail, 'bare', members);
+  const city = cellsInside(inside);
+  const built = share(detail, 'built', members, city);
+  const bare = share(detail, 'bare', members, city);
   const builtGap = gap(built);
   const bareGap = gap(bare);
   let kind: HotTenthKind = 'mixed';
@@ -49,7 +49,7 @@ export function hotTenthPattern(detail: CityDetail, members: readonly number[], 
   else if (builtGap >= BUILT_PP && bareGap >= BARE_PP) kind = 'dense-bare';
   else if (builtGap >= BUILT_PP) kind = 'dense';
   else if (bareGap >= BARE_PP) kind = 'bare';
-  return { kind, outsideShare, built, bare };
+  return { kind, built, bare };
 }
 
 export interface CauseShare {
@@ -76,7 +76,8 @@ const MIN_SECOND_SHARE = 0.05;
  * The runner-up cause, only when the data agrees with the reading: a factor that "heats" while it sits on the
  * harmless side of the city mean (sparse building that heats bare outskirts) is the model picking up something else.
  */
-export function secondCause(detail: CityDetail, members: readonly number[], shares: readonly CauseShare[]): CauseShare | null {
+export function secondCause(detail: CityDetail, members: readonly number[], shares: readonly CauseShare[], inside: readonly boolean[]): CauseShare | null {
+  const city = cellsInside(inside);
   for (const candidate of shares.slice(1)) {
     if (candidate.share < MIN_SECOND_SHARE) return null;
     const feature = detail.features.find((f) => f.key === candidate.key);
@@ -84,8 +85,8 @@ export function secondCause(detail: CityDetail, members: readonly number[], shar
     const values = detail.cells.values[candidate.key];
     if (!better || !values) continue;
     const hot = meanAt(values, members);
-    const city = mean(values);
-    if (better === 'up' ? hot < city : hot > city) return candidate;
+    const average = meanAt(values, city);
+    if (better === 'up' ? hot < average : hot > average) return candidate;
   }
   return null;
 }

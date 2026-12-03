@@ -94,8 +94,8 @@ describe('islandAnswer', () => {
 });
 
 describe('cityAnswer', () => {
-  /** Cells 0–4 inside the city line, 5–9 outside. */
-  const inside = [true, true, true, true, true, false, false, false, false, false];
+  /** Cells 2–9 inside the city line; the two coolest, greenest cells lie outside it. */
+  const inside = [false, false, true, true, true, true, true, true, true, true];
 
   it('opens with the heat island, then the hottest tenth and its usual cause', () => {
     const detail = city();
@@ -107,10 +107,11 @@ describe('cityAnswer', () => {
 
   it('describes open, barely built land from the land cover, in percentage points', () => {
     const detail = city();
-    // The hottest cells are barely built and lie outside the city line.
-    detail.cells.values.built = [80, 80, 80, 80, 80, 60, 60, 60, 5, 5];
+    // The hottest cells are barely built; the empty ring outside the line does not lower the city's average.
+    detail.cells.values.built = [0, 0, 80, 80, 80, 60, 60, 60, 5, 5];
     const text = say(cityAnswer(detail, cityFacts(detail, inside, null), 'ru'));
-    expect(text).toContain('Это в основном открытые, мало застроенные места: застроено 5 % (−54 пункта). 100 % из них за городской чертой.');
+    expect(text).toContain('Это в основном открытые, мало застроенные места: застроено 5 % (−49 пунктов).');
+    expect(text).not.toContain('за городской чертой');
   });
 
   it('calls dense building dense, with the gap in points', () => {

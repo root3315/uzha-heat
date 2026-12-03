@@ -34,6 +34,10 @@ export interface Weather {
   overpass?: OverpassWeather;
 }
 
+/** The optional per-city files the pipeline may write (night-<id>.json, landcover/<id>.json, photo/<id>.json). */
+export const CITY_FILES = ['night', 'landcover', 'photo'] as const;
+export type CityFile = (typeof CITY_FILES)[number];
+
 export interface CitySummary {
   id: string;
   name: string;
@@ -45,6 +49,8 @@ export interface CitySummary {
   lstMean: number;
   r2: number;
   weather?: Weather;
+  /** Which optional files the city has; absent in older data, and then each is tried. */
+  files?: CityFile[];
 }
 
 export interface FeatureMeta {

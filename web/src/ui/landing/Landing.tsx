@@ -178,7 +178,7 @@ function Why({ model }: { model: CityModel }) {
   const leading = leadingFactor(detail.globalImportance);
   const leadingFeature = detail.features.find((f) => f.key === leading?.key);
   const leadingLabel = leadingFeature ? featureLabel(leadingFeature, locale) : '';
-  const energy = useMemo(() => cityEnergy(detail), [detail]);
+  const energy = useMemo(() => cityEnergy(detail, model.inside), [detail, model.inside]);
 
   return (
     <section className="why" id="why" aria-labelledby="why-title">

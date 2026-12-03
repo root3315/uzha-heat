@@ -1,6 +1,7 @@
 import type {
   BBox,
   CityDetail,
+  CityFile,
   CitySummary,
   ColumnsByFeature,
   District,
@@ -20,7 +21,7 @@ import type {
   TreeModel,
   Weather,
 } from './contract';
-import { FLUX_KEYS } from './contract';
+import { CITY_FILES, FLUX_KEYS } from './contract';
 
 export class DataContractError extends Error {
   constructor(message: string) {
@@ -101,6 +102,12 @@ function parsePhoto(value: unknown, path: string): CitySummary['photo'] {
   return { url: requireString(photo.url, `${path}.url`), credit: requireString(photo.credit, `${path}.credit`) };
 }
 
+function parseFiles(value: unknown, path: string): CityFile[] | undefined {
+  if (value === undefined) return undefined;
+  const names = requireArray(value, path);
+  return CITY_FILES.filter((file) => names.includes(file));
+}
+
 function requireNumbers<K extends string>(value: unknown, keys: readonly K[], path: string): Record<K, number> {
   const obj = requireObject(value, path);
   return Object.fromEntries(keys.map((key) => [key, requireNumber(obj[key], `${path}.${key}`)])) as Record<K, number>;
@@ -134,6 +141,7 @@ function parseCitySummary(value: unknown, path: string): CitySummary {
     lstMean: requireNumber(city.lstMean, `${path}.lstMean`),
     r2: requireNumber(city.r2, `${path}.r2`),
     weather: parseWeather(city.weather, `${path}.weather`),
+    files: parseFiles(city.files, `${path}.files`),
   };
 }
 

@@ -8,12 +8,27 @@ import { readTokens, type MapTokens } from './tokens';
 /** What the night side of the swipe draws: the ground, the masks, the MODIS pixels, the drawn map's lines, the outline. */
 const NIGHT_SIDE_LAYERS = new Set<string>(['ground', LAYER.satellite, 'outside-data', 'outside-city', LAYER.night, ...MAP_LINES, 'outline']);
 
-/** The working map's style cut down to the night: no temperature bands, marks or buildings, and only their sources. */
+/**
+ * The night layer as the swipe draws it: shown, and without edges. The sinusoidal pixels come out as slanted
+ * quadrilaterals, and their hairlines and antialiased seams read as hatching across half the map.
+ */
+function nightSideLayer(layer: LayerSpecification): LayerSpecification {
+  if (layer.type !== 'fill') return layer;
+  const paint = { ...layer.paint, 'fill-antialias': false };
+  delete paint['fill-outline-color'];
+  return { ...layer, layout: { visibility: 'visible' }, paint };
+}
+
+/**
+ * The working map's style cut down to the night: no temperature bands, marks or buildings, and only their sources.
+ * The MODIS pixels go under the masks, so the night is clipped to the city line and the data as the day is.
+ */
 function nightStyle(model: CityModel, tokens: MapTokens, pixels: FeatureCollection<Polygon, OverlayClass>): StyleSpecification {
   const full = buildStyle(model, tokens);
-  const layers = full.layers
-    .filter((layer) => NIGHT_SIDE_LAYERS.has(layer.id))
-    .map((layer): LayerSpecification => (layer.id === LAYER.night ? { ...layer, layout: { visibility: 'visible' } } : layer));
+  const kept = full.layers.filter((layer) => NIGHT_SIDE_LAYERS.has(layer.id));
+  const night = kept.filter((layer) => layer.id === LAYER.night).map(nightSideLayer);
+  // The day side's masks follow right after: outside the data, then outside the city line.
+  const layers = kept.flatMap((layer) => (layer.id === LAYER.night ? [] : layer.id === 'outside-data' ? [...night, layer] : [layer]));
   const used = new Set(layers.map((layer) => ('source' in layer ? layer.source : null)));
   const sources = Object.fromEntries(Object.entries(full.sources).filter(([id]) => used.has(id)));
   sources[SOURCE.night] = { type: 'geojson', data: pixels };

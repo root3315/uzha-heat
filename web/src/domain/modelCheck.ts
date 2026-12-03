@@ -50,6 +50,15 @@ export function fitStats(observed: ArrayLike<number>, modelled: ArrayLike<number
   return { n: p.length, r2: ssTot > 0 ? 1 - ssRes / ssTot : 0, mae: abs / p.length, bias: diff / p.length };
 }
 
+/**
+ * Whether two scores read the same as shown (R² to 0.01, error and bias to 0.1°). The held-out score and the score on
+ * every cell come from different runs; when they agree it is worth saying why, or it looks like one number shown twice.
+ */
+export function scoresAgree(a: Omit<FitStats, 'n'>, b: Omit<FitStats, 'n'>): boolean {
+  const same = (x: number, y: number, digits: number) => x.toFixed(digits) === y.toFixed(digits);
+  return same(a.r2, b.r2, 2) && same(a.mae, b.mae, 1) && same(a.bias, b.bias, 1);
+}
+
 /** The value at quantile q of sorted values. */
 const at = (sorted: readonly number[], q: number) => sorted[Math.min(sorted.length - 1, Math.max(0, Math.round(q * (sorted.length - 1))))] ?? 0;
 

@@ -19,9 +19,6 @@ export interface PeopleInHeat {
 
 const sumAt = (values: readonly number[], members: readonly number[]) => members.reduce((s, i) => s + (values[i] ?? 0), 0);
 
-/** Cells of the hottest tenth that lie inside the city outline: the ring around the city is not its people. */
-const hotInside = (detail: CityDetail, inside: readonly boolean[]) => hottestTenth(detail).filter((i) => inside[i]);
-
 /**
  * People inside the city outline living on cells at or above the hottest-tenth threshold, out of everyone inside it;
  * null when the data has no population.
@@ -29,7 +26,7 @@ const hotInside = (detail: CityDetail, inside: readonly boolean[]) => hottestTen
 export function peopleInHeat(detail: CityDetail, inside: readonly boolean[]): PeopleInHeat | null {
   const { pop } = detail.cells;
   if (!pop) return null;
-  const members = hotInside(detail, inside);
+  const members = hottestTenth(detail, inside);
   const total = pop.reduce((sum, p, i) => (inside[i] ? sum + p : sum), 0);
   const insideCells = inside.filter(Boolean).length;
   return { people: sumAt(pop, members), total, cells: members.length, insideCells };
@@ -50,7 +47,7 @@ export interface PeoplePlace {
 export function hotPlacesByPeople(detail: CityDetail, inside: readonly boolean[], count = 5, minGapM = 1000): PeoplePlace[] {
   const { pop, lst, lon, lat } = detail.cells;
   if (!pop) return [];
-  const order = hotInside(detail, inside)
+  const order = hottestTenth(detail, inside)
     .filter((i) => (pop[i] ?? 0) > 0)
     .sort((a, b) => (pop[b] ?? 0) - (pop[a] ?? 0) || (lst[b] ?? 0) - (lst[a] ?? 0));
   const picked: PeoplePlace[] = [];

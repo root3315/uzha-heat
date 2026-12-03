@@ -23,6 +23,7 @@ from rasterio.warp import transform_bounds
 from .landcover import MERCATOR, mercator_raster
 from .uzha import boundary
 from .uzha.cities import CITIES, City, get_city
+from .uzha.export import mark_city_file
 from .uzha.grid import WGS84, Raster
 from .uzha.sources.sentinel import SCL_CLEAR, _find_scenes, _scene_rank, to_reflectance
 from .uzha.stac import parallel_map, read_to_raster
@@ -111,6 +112,7 @@ def build(city: City) -> None:
         "corners": [[west, north], [east, north], [east, south], [west, south]],
     }
     (OUT_DIR / f"{city.id}.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
+    mark_city_file(OUT_DIR.parent / "cities.json", city.id, "photo")
     log.info("%s: %.1f MB", city.id, (OUT_DIR / f"{city.id}.webp").stat().st_size / 1e6)
 
 

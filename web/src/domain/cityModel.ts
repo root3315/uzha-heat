@@ -7,7 +7,7 @@ import { buildField, fieldAt, fineToSlot, type Field } from './field';
 import { buildCellGrid, cellAt, slotToLonLat, type CellGrid } from './grid';
 import { classShares, isothermGeometry, isothermLevels, type IsothermGeometry, type IsothermLevels } from './isotherms';
 import { hotPlacesByPeople } from './people';
-import { cityFactorMeans, dominantFactorPerCell, hotspotProfile, type FactorMeans, type PlaceProfile } from './places';
+import { cityFactorMeans, cityLstStats, dominantFactorPerCell, hotspotProfile, type FactorMeans, type PlaceProfile } from './places';
 import { pointInGeometry, quantile } from './stats';
 import { defaultTransect, hottestPatch, type LonLat, type Transect, type TransectSource } from './transect';
 import { fromUtm, toUtm } from './utm';
@@ -159,8 +159,10 @@ function threeDCenter(detail: CityDetail, inside: readonly boolean[], onMap: (po
   return crowded && onMap(crowded) ? crowded : builtHotCenter(detail, inside, onMap);
 }
 
-export function assembleCityModel(detail: CityDetail, outline: Outline | null, surface: CitySurface): CityModel {
+export function assembleCityModel(parsed: CityDetail, outline: Outline | null, surface: CitySurface): CityModel {
   const { grid, field, levels, shares, isotherms, causeAreas: areas, inside, island } = surface;
+  // The hottest tenth is the city's: its threshold is taken over the cells inside the outline only.
+  const detail = outline ? { ...parsed, stats: cityLstStats(parsed.stats, parsed.cells.lst, inside) } : parsed;
   const source = transectSource(detail, grid, field, outline);
   return {
     detail,
@@ -172,7 +174,7 @@ export function assembleCityModel(detail: CityDetail, outline: Outline | null, s
     isotherms,
     causeAreas: areas,
     source,
-    hotspot: hotspotProfile(detail),
+    hotspot: hotspotProfile(detail, inside),
     facts: cityFacts(detail, inside, island),
     inside,
     island,

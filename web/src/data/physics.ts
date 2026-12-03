@@ -65,6 +65,8 @@ export interface CityPhysics {
   /** Bootstrap refits behind the ranges, and their percentiles. */
   replicates: number | null;
   interval: [number, number] | null;
+  /** How many parameters were fitted to the satellite (`params`); null when the file does not list them. */
+  fittedParams: number | null;
 }
 
 export type Physics = Record<string, CityPhysics>;
@@ -127,6 +129,7 @@ function parseCity(value: unknown): CityPhysics | null {
     scenarios: Array.isArray(value.scenarios) ? value.scenarios.flatMap((s) => parseScenario(s) ?? []) : [],
     converged: isNumber(value.converged) && value.converged >= 0 && value.converged <= 1 ? value.converged : null,
     replicates: isNumber(value.replicates) ? value.replicates : null,
+    fittedParams: isObject(value.params) ? Object.values(value.params).filter(isNumber).length : null,
     interval: Array.isArray(interval) && interval.length === 2 && interval.every(isNumber) ? [interval[0] as number, interval[1] as number] : null,
   };
 }
