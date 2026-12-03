@@ -17,4 +17,10 @@ describe('loadingLine', () => {
     expect(loadingShare({ download: { received: 10, total: 10 }, building: true })).toBeNull();
     expect(loadingLine({ download: null, building: false }, 'ru')).toBe('загружаю данные');
   });
+
+  it('says the map is being drawn once the model is built', () => {
+    expect(loadingLine({ download: { received: 10, total: 10 }, building: false, drawing: true }, 'ru')).toBe('рисую карту');
+    expect(loadingLine({ download: null, building: true, drawing: true }, 'en')).toBe('drawing the map');
+    expect(loadingShare({ download: { received: 5, total: 10 }, building: false, drawing: true })).toBeNull();
+  });
 });

@@ -21,12 +21,14 @@ export const HUNT_TEXTS = texts(
 export const LOADING_TEXTS = texts(
   {
     building: 'building isotherms',
+    drawing: 'drawing the map',
     waiting: 'loading data',
     progress: (received: string, total: string) => `data ${received} of ${total} MB`,
     received: (received: string) => `data ${received} MB`,
   },
   {
     building: 'строю изотермы',
+    drawing: 'рисую карту',
     waiting: 'загружаю данные',
     progress: (received, total) => `данные ${received} из ${total} МБ`,
     received: (received) => `данные ${received} МБ`,

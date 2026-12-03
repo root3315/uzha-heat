@@ -46,6 +46,7 @@ import { Link } from './Link';
 import { useLocale } from './locale';
 import { MapBar } from './MapBar';
 import { MapHint } from './MapHint';
+import { MapVeil, useMapDrawn } from './MapVeil';
 import { CoverKey, GroundSwitch } from './GroundSwitch';
 import { DayNightSwipe, SwipeKeys } from './DayNightSwipe';
 import { onNightSide, SWIPE_START } from '../domain/swipe';
@@ -75,6 +76,9 @@ const NARROW_PX = 860;
 
 const isTouch = () => window.matchMedia('(pointer: coarse)').matches;
 
+/** The model is in: what is left is the map's first drawing. */
+const DRAWING = { download: null, building: false, drawing: true } as const;
+
 /** How long "Copied" stays on the button. */
 const SHARED_NOTE_MS = 2200;
 
@@ -82,6 +86,7 @@ const SHARED_NOTE_MS = 2200;
 export function Tool({ model, cities, onCity }: ToolProps) {
   const mapRef = useRef<CityMapHandle>(null);
   const mapFrameRef = useRef<HTMLDivElement>(null);
+  const mapDrawn = useMapDrawn(mapFrameRef);
   const reportButtonRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLElement>(null);
   const locale = useLocale();
@@ -745,6 +750,8 @@ export function Tool({ model, cities, onCity }: ToolProps) {
           {areaBar}
           <MapHint touch={touch} />
         </CityMap>
+        {/* Until the heat is on the map: the outline and what is happening; then it fades, and the heat comes through. */}
+        <MapVeil outline={model.outline} progress={DRAWING} gone={mapDrawn} />
       </div>
       <div className="tool__section">
         <Section

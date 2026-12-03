@@ -11,6 +11,8 @@ import { scrollToId, useAsync } from './hooks';
 import { Landing, REPO } from './landing/Landing';
 import { useLocale, useTexts } from './locale';
 import { MethodPage } from './MethodPage';
+import { MapVeil, useLoadStage } from './MapVeil';
+import { cityToWarm } from './prefetch';
 import { cityModel, watchLoad } from './models';
 import { PatternDefs } from './patterns';
 import { CountryPage } from './CountryPage';
@@ -36,12 +38,64 @@ function Status({ children, onRetry }: { children: string; onRetry?(): void }) {
   );
 }
 
-/** The loading line once the first screen is gone: switching cities, trying again. */
-function Loading({ cityId }: { cityId: string }) {
+/**
+ * Loading once the first screen is gone (switching cities, the tour, trying again): the map page is laid out at once,
+ * its map frame sketching the city and saying what is happening; other pages get the line alone.
+ */
+function Loading({ cityId, map }: { cityId: string; map: boolean }) {
   const locale = useLocale();
-  const [line, setLine] = useState(() => loadingLine({ download: null, building: false }, locale));
-  useEffect(() => watchLoad(cityId, (stage) => setLine(loadingLine(stage, locale))), [cityId, locale]);
-  return <Status>{line}</Status>;
+  const stage = useLoadStage(cityId);
+  if (!map) return <Status>{loadingLine(stage, locale)}</Status>;
+  return (
+    <main className="tool tool--loading" aria-busy="true">
+      <div className="tool__map">
+        <MapVeil outline={stage.outline} progress={stage} />
+      </div>
+      <div className="tool__section" aria-hidden="true">
+        <div className="boot__lines">
+          <i />
+          <i className="boot__short" />
+        </div>
+      </div>
+      <aside className="tool__panel" aria-hidden="true">
+        <div className="boot__lines">
+          <i />
+          <i />
+          <i className="boot__short" />
+          <i />
+          <i className="boot__short" />
+        </div>
+      </aside>
+    </main>
+  );
+}
+
+/** A pointer resting this long on a link to a city counts as intent to open it. */
+const INTENT_MS = 120;
+
+/**
+ * A pointer resting on, or focus reaching, a link to another city starts loading that city: by the click, its file is
+ * downloading or its model already built (models are kept for the whole visit), so the map opens without a wait.
+ */
+function useWarmOnIntent(cities: CitySummary[], current: string | null) {
+  useEffect(() => {
+    const known = new Set(cities.map((c) => c.id));
+    let timer = 0;
+    const onIntent = (event: Event) => {
+      window.clearTimeout(timer);
+      const link = event.target instanceof Element ? event.target.closest('a[href]') : null;
+      if (!(link instanceof HTMLAnchorElement)) return;
+      const id = cityToWarm(link.href, window.location.origin, HOME, known, current);
+      if (id) timer = window.setTimeout(() => void cityModel(id).catch(() => undefined), INTENT_MS);
+    };
+    document.addEventListener('pointerover', onIntent);
+    document.addEventListener('focusin', onIntent);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('pointerover', onIntent);
+      document.removeEventListener('focusin', onIntent);
+    };
+  }, [cities, current]);
 }
 
 function Footer() {
@@ -95,6 +149,7 @@ function Page({ cities, route }: { cities: CitySummary[]; route: Route }) {
 
   const ready = state.status === 'ready';
   const subjectId = subject?.id;
+  useWarmOnIntent(cities, subjectId ?? null);
   useEffect(() => (subjectId ? watchLoad(subjectId, (stage) => showBootStage(subjectId, stage, locale)) : undefined), [subjectId, locale]);
   // Swap the first screen for the page before the browser paints, so nothing is shown twice.
   useLayoutEffect(() => {
@@ -142,7 +197,7 @@ function Page({ cities, route }: { cities: CitySummary[]; route: Route }) {
     return (
       <>
         {bar}
-        {state.status === 'loading' && <Loading cityId={subject.id} />}
+        {state.status === 'loading' && <Loading cityId={subject.id} map={route.view === 'tool'} />}
         {state.status === 'error' && <Status onRetry={retry}>{t.cityFailed(cityName(subject, locale))}</Status>}
         {state.status === 'ready' && <Status>{t.cityEmpty(cityName(subject, locale))}</Status>}
       </>
