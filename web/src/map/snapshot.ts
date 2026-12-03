@@ -172,6 +172,53 @@ export async function renderReportMap(
 /** The caption strip under a downloaded map picture: its padding and line height, CSS px. */
 const CAPTION_PAD = 10;
 const CAPTION_LINE = 16;
+/** The colour key in the strip: one swatch per step, ticks under the joins, the unit after the last swatch. CSS px. */
+const KEY_SWATCH_W = 26;
+const KEY_SWATCH_H = 10;
+const KEY_TICK_GAP = 3;
+const KEY_HEIGHT = KEY_SWATCH_H + KEY_TICK_GAP + 10;
+const KEY_UNIT_GAP = 6;
+/** The caption keeps at least this much room beside the key; on a narrower map the key goes under the caption. */
+const MIN_CAPTION_W = 300;
+const KEY_FONT = "400 9px 'Martian Mono Variable'";
+
+/** One step of the colour key in the picture: a palette class, or ink at some strength for the ink layers. */
+export interface KeyStep {
+  colour: number;
+  /** Ink opacity for an ink layer; null for a temperature colour. */
+  ink: number | null;
+}
+
+/** The colour key of the layer shown. `ticks[i]` sits on the join of step i and step i + 1. */
+export interface MapImageKey {
+  steps: KeyStep[];
+  ticks: string[];
+  unit: string;
+}
+
+/** Draws the key with its top-left corner at (x, y), in CSS px of a context already scaled to them. */
+function drawKey(ctx: CanvasRenderingContext2D, key: MapImageKey, x: number, y: number, tokens: MapTokens): void {
+  key.steps.forEach((step, i) => {
+    ctx.globalAlpha = step.ink ?? tokens.classOpacity[step.colour] ?? 1;
+    ctx.fillStyle = step.ink === null ? (tokens.classes[step.colour] ?? tokens.ink) : tokens.ink;
+    ctx.fillRect(x + i * KEY_SWATCH_W, y, KEY_SWATCH_W, KEY_SWATCH_H);
+  });
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = tokens.ink;
+  ctx.font = KEY_FONT;
+  ctx.textBaseline = 'top';
+  ctx.textAlign = 'center';
+  key.ticks.forEach((tick, i) => ctx.fillText(tick, x + (i + 1) * KEY_SWATCH_W, y + KEY_SWATCH_H + KEY_TICK_GAP));
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(key.unit, x + key.steps.length * KEY_SWATCH_W + KEY_UNIT_GAP, y + KEY_SWATCH_H / 2);
+  ctx.textBaseline = 'top';
+}
+
+function keyWidth(ctx: CanvasRenderingContext2D, key: MapImageKey): number {
+  ctx.font = KEY_FONT;
+  return key.steps.length * KEY_SWATCH_W + KEY_UNIT_GAP + ctx.measureText(key.unit).width;
+}
 
 /** One frame of a live map, copied in its render event while the drawing buffer still holds the picture. */
 function grabFrame(map: MapLibreMap): Promise<HTMLCanvasElement | null> {
@@ -194,19 +241,23 @@ function grabFrame(map: MapLibreMap): Promise<HTMLCanvasElement | null> {
 
 /**
  * The map as the reader sees it now, as a PNG, with a caption strip under it (one line per entry of `caption`,
- * the first one bold). Null when the frame cannot be read.
+ * the first one bold) and the layer's colour key on its right, or under the caption on a narrow map.
+ * Null when the frame cannot be read.
  */
-export async function renderMapImage(map: MapLibreMap, caption: readonly string[], tokens: MapTokens): Promise<Blob | null> {
+export async function renderMapImage(map: MapLibreMap, caption: readonly string[], key: MapImageKey | null, tokens: MapTokens): Promise<Blob | null> {
   const frame = await grabFrame(map);
   if (!frame) return null;
   const cssWidth = map.getCanvas().clientWidth || frame.width;
   const scale = frame.width / cssWidth;
-  const strip = Math.round((CAPTION_PAD * 2 + CAPTION_LINE * caption.length) * scale);
   const canvas = document.createElement('canvas');
-  canvas.width = frame.width;
-  canvas.height = frame.height + strip;
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
+  const keyW = key ? keyWidth(ctx, key) : 0;
+  const beside = key !== null && cssWidth >= keyW + CAPTION_PAD * 3 + MIN_CAPTION_W;
+  const textHeight = CAPTION_PAD * 2 + CAPTION_LINE * caption.length;
+  const strip = Math.round((key && !beside ? textHeight + KEY_HEIGHT : textHeight) * scale);
+  canvas.width = frame.width;
+  canvas.height = frame.height + strip;
   ctx.drawImage(frame, 0, 0);
   ctx.fillStyle = tokens.ground;
   ctx.fillRect(0, frame.height, canvas.width, strip);
@@ -215,10 +266,16 @@ export async function renderMapImage(map: MapLibreMap, caption: readonly string[
   ctx.scale(scale, scale);
   ctx.fillStyle = tokens.ink;
   ctx.textBaseline = 'top';
+  const top = frame.height / scale;
+  const textWidth = beside ? cssWidth - CAPTION_PAD * 3 - keyW : cssWidth - CAPTION_PAD * 2;
   caption.forEach((line, i) => {
     ctx.font = `${i === 0 ? 600 : 400} ${i === 0 ? 12 : 10}px 'Martian Mono Variable'`;
-    ctx.fillText(line, CAPTION_PAD, frame.height / scale + CAPTION_PAD + i * CAPTION_LINE, cssWidth - CAPTION_PAD * 2);
+    ctx.fillText(line, CAPTION_PAD, top + CAPTION_PAD + i * CAPTION_LINE, textWidth);
   });
+  if (key) {
+    if (beside) drawKey(ctx, key, cssWidth - CAPTION_PAD - keyW, top + CAPTION_PAD + 2, tokens);
+    else drawKey(ctx, key, CAPTION_PAD, top + textHeight - CAPTION_PAD + 4, tokens);
+  }
   return new Promise((resolve) => {
     try {
       canvas.toBlob(resolve, 'image/png');
