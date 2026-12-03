@@ -63,7 +63,7 @@ describe('layerMenu', () => {
   it('offers the physics layers by group where the physics is published, instead of the older energy split', () => {
     expect(menuOf(withEnergy, night, 'published')).toEqual([
       ['observed', ['lst', 'night']],
-      ['model', ['tModel', 'gap', 'rn', 'sensible', 'latent', 'storage', 'qf']],
+      ['model', ['tModel', 'gap', 'rn', 'kStar', 'lStar', 'sensible', 'latent', 'storage', 'qf']],
       ['form', ['svf', 'hw', 'albedo']],
     ]);
   });
@@ -71,11 +71,11 @@ describe('layerMenu', () => {
   it('keeps the older split where the physics is not published, and greys out the rest with the reason', () => {
     expect(menuOf(withEnergy, null, 'unpublished')).toEqual([
       ['observed', ['lst']],
-      ['model', ['tModel!', 'gap!', 'rn!', 'qf!', 'h', 'le', 'g']],
+      ['model', ['tModel!', 'gap!', 'rn!', 'kStar!', 'lStar!', 'qf!', 'h', 'le', 'g']],
       ['form', ['svf!', 'hw!', 'albedo!']],
     ]);
     expect(layerMenu(withEnergy, null, 'unpublished')[1]?.items[0]).toEqual({ layer: 'tModel', blocked: 'noPhysics' });
-    expect(menuOf(withoutEnergy, null, 'unpublished')[1]?.[1]).toEqual(['tModel!', 'gap!', 'rn!', 'sensible!', 'latent!', 'storage!', 'qf!']);
+    expect(menuOf(withoutEnergy, null, 'unpublished')[1]?.[1]).toEqual(['tModel!', 'gap!', 'rn!', 'kStar!', 'lStar!', 'sensible!', 'latent!', 'storage!', 'qf!']);
   });
 
   it('offers only the observed layers while it is not yet known whether the city has the physics', () => {

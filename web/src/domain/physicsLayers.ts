@@ -7,12 +7,13 @@
  * the solver did not stand behind.
  */
 import { columnAt, type SebCity } from '../data/seb';
-import { cellClosed, surfaceCell } from './surfaces';
+import { cellClosed, surfaceCell, type SurfaceCell } from './surfaces';
+import { prepareCell } from './seb/physics';
 import { solveCell } from './seb/solve';
-import { IMPERVIOUS, KELVIN, TILE, type CellInputs, type CellState } from './seb/types';
+import { IMPERVIOUS, KELVIN, SIGMA, TILE, type CellInputs, type CellState } from './seb/types';
 
 /** What the solve gives per cell. */
-export const PHYSICS_FIELDS = ['tModel', 'gap', 'rn', 'h', 'le', 'dqs', 'qf', 'svf', 'hw', 'albedo'] as const;
+export const PHYSICS_FIELDS = ['tModel', 'gap', 'rn', 'kStar', 'lStar', 'h', 'le', 'dqs', 'qf', 'svf', 'hw', 'albedo'] as const;
 export type PhysicsField = (typeof PHYSICS_FIELDS)[number];
 
 /** One value per cell, in the order of the city file's cells; NaN where there is none. */
@@ -46,6 +47,18 @@ export function areaWeighted(fraction: readonly number[], values: readonly numbe
   return sum;
 }
 
+/**
+ * The two halves of Rn per tile (Eq. 7–14): absorbed sunlight K* = (1 − α)·s·K↓ and net longwave L* = ε·L↓ − ε·σ·T⁴,
+ * the sky (and canyon walls) in minus the surface's own glow out. K* + L* = Rn tile by tile.
+ */
+function radiationSplit({ inputs, forcing, params }: SurfaceCell, state: CellState): { kStar: number[]; lStar: number[] } {
+  const setups = prepareCell(inputs, forcing, params);
+  return {
+    kStar: setups.map((setup) => setup.shortwaveAbsorbed),
+    lStar: setups.map((setup, k) => setup.longwaveIn - setup.emissivity * SIGMA * (state.tSurface[k] ?? Number.NaN) ** 4),
+  };
+}
+
 function emptyCells(count: number): PhysicsCells {
   return Object.fromEntries(PHYSICS_FIELDS.map((field) => [field, new Float64Array(count).fill(Number.NaN)])) as PhysicsCells;
 }
@@ -73,6 +86,9 @@ export function solveCells(seb: SebCity, observed: ArrayLike<number>, from = 0, 
     const lst = observed[i] ?? Number.NaN;
     out.gap[i] = Number.isFinite(lst) ? lst - tModel : Number.NaN;
     for (const flux of FLUXES) out[flux][i] = areaWeighted(inputs.fraction, state[flux]);
+    const { kStar, lStar } = radiationSplit(input, state);
+    out.kStar[i] = areaWeighted(inputs.fraction, kStar);
+    out.lStar[i] = areaWeighted(inputs.fraction, lStar);
   }
   return out;
 }
