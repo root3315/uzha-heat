@@ -11,9 +11,11 @@ import { cellProfile, districtAt } from '../domain/places';
 import { sampleTransect, type LonLat, type Sample, type Transect } from '../domain/transect';
 import { CityMap, type CityMapHandle, type MapMark, type MapMode } from '../map/CityMap';
 import type { Ground } from '../map/style';
+import { renderMapImage } from '../map/snapshot';
+import { readTokens } from '../map/tokens';
 import { Report } from '../report/Report';
 import { CitySwitcher } from './CitySwitcher';
-import { downloadText } from './download';
+import { downloadBlob, downloadText } from './download';
 import { prefersReducedMotion, useViewport } from './hooks';
 import { readSharedArea, readSharedView, sharedViewQuery, withArea } from '../domain/shareLink';
 import { areaProblem, edgeWouldCross, MAX_CORNERS, type AreaProblem } from '../domain/drawnArea';
@@ -21,6 +23,7 @@ import { AreaStats } from './AreaStats';
 import { AREA_TEXTS } from './drawnArea.texts';
 import { useCityPhysics, usePhysicsAvailability } from './cityPhysics';
 import { LayerKey, LayerMenu } from './LayerSwitch';
+import { mapCaption, mapImageName } from './mapImage';
 import { Link } from './Link';
 import { useLocale } from './locale';
 import { MapHint } from './MapHint';
@@ -308,6 +311,17 @@ export function Tool({ model, cities, onCity }: ToolProps) {
     if (format === 'csv') downloadText(`${name}.csv`, cellsToCsv(detail, model.inside), 'text/csv;charset=utf-8');
     else downloadText(`${name}.geojson`, cellsToGeoJson(detail, model.inside), 'application/geo+json');
   };
+  // The map as the reader sees it, with a caption strip naming the city, the layer, its period and source.
+  const [mapImage, setMapImage] = useState<'saving' | 'failed' | null>(null);
+  const saveMapImage = async () => {
+    const map = mapRef.current?.map();
+    if (!map) return;
+    setMapImage('saving');
+    const period = periodText((shownLayer === 'night' ? night?.period : detail.period.label) ?? '', locale);
+    const image = await renderMapImage(map, mapCaption(cityName(detail.city, locale), shownLayer, period, locale), readTokens());
+    if (image) downloadBlob(mapImageName(detail.city.id, shownLayer), image);
+    setMapImage(image ? null : 'failed');
+  };
 
   const basemapPlaces = useCallback(() => mapRef.current?.places() ?? [], []);
   const findPlace = (point: LonLat) => {
@@ -414,6 +428,14 @@ export function Tool({ model, cities, onCity }: ToolProps) {
           </button>
           <button type="button" className="pill pill--small" onClick={() => exportAs('geojson')}>
             GeoJSON
+          </button>
+        </span>
+      </p>
+      <p className="panel__export">
+        <span role="status">{mapImage === 'failed' ? t.mapImageFailed : t.mapImage}</span>
+        <span className="panel__export-buttons">
+          <button type="button" className="pill pill--small" aria-label={t.mapImageButton} title={t.mapImageButton} disabled={mapImage === 'saving'} onClick={() => void saveMapImage()}>
+            PNG
           </button>
         </span>
       </p>
