@@ -3,7 +3,8 @@ import type { GroundImage, LandCover } from '../data/landcover';
 import { loadLandCover, loadNight, loadPhoto } from '../data/load';
 import type { NightGrid } from '../data/night';
 import type { CityModel } from '../domain/cityModel';
-import { cellContours, LAYER_SPECS, nightPixels, type MapLayer, type MapOverlay } from '../domain/layers';
+import { outsideOf } from '../domain/isotherms';
+import { cellContours, LAYER_SPECS, nightPixels, surfacePixels, surfaceScale, type ContourOverlay, type MapLayer, type MapOverlay, type PixelOverlay } from '../domain/layers';
 import type { PhysicsCells } from '../domain/physicsLayers';
 import type { LayerReply, LayerRequest } from './layer.worker';
 
@@ -131,4 +132,37 @@ export function useOverlay(model: CityModel, layer: MapLayer, night: NightGrid |
     };
   }, [model, layer, night, physics]);
   return state?.model === model && state.layer === layer ? state.overlay : null;
+}
+
+const pixelsByModel = new WeakMap<CityModel, PixelOverlay>();
+const contoursByModel = new WeakMap<CityModel, ContourOverlay>();
+
+/** The day surface cell by cell, made once per city: some 20 000 squares, a few milliseconds. */
+export function surfacePixelsOf(model: CityModel): PixelOverlay {
+  let pixels = pixelsByModel.get(model);
+  if (!pixels) {
+    pixels = surfacePixels(model.detail, model.levels);
+    pixelsByModel.set(model, pixels);
+  }
+  return pixels;
+}
+
+/** The day surface's own isotherms as an overlay, for when it is the layer on top of another. */
+export function surfaceContoursOf(model: CityModel): ContourOverlay {
+  let contours = contoursByModel.get(model);
+  if (!contours) {
+    const scale = surfaceScale(model.levels);
+    const { isotherms } = model;
+    contours = {
+      kind: 'contours',
+      layer: 'lst',
+      scale,
+      bands: { type: 'FeatureCollection', features: isotherms.bands.features.map((band) => ({ ...band, properties: { k: band.properties.k, c: band.properties.k } })) },
+      lines: isotherms.lines,
+      anchors: isotherms.anchors,
+      gaps: outsideOf(isotherms.coverage),
+    };
+    contoursByModel.set(model, contours);
+  }
+  return contours;
 }

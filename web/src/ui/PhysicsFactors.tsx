@@ -6,6 +6,10 @@ import { useAsync } from './hooks';
 import { useFormats, useLocale } from './locale';
 import { directionOf, HatchSwatch, usePatternFill } from './patterns';
 import { PHYSICS_FACTOR_TEXTS } from './physicsFactors.texts';
+import { physicsGroupLabel } from '../domain/physics';
+import { ANALYSIS_TEXTS } from './analysis.texts';
+import { GroupToggles } from './AnalysisControls';
+import type { IslandStat } from '../domain/stats';
 
 const BAR_HEIGHT = 14;
 
@@ -42,6 +46,7 @@ function Row({ label, value, scale, fill, swatch, note, total }: { label: string
 function Chart({ chart, expanded }: { chart: FactorChart; expanded: boolean }) {
   const locale = useLocale();
   const t = PHYSICS_FACTOR_TEXTS[locale];
+  const ta = ANALYSIS_TEXTS[locale];
   const fill = usePatternFill();
   const { formatDegSigned } = useFormats();
   const deg = (v: number) => formatDegSigned(v, 2);
@@ -74,9 +79,13 @@ function Chart({ chart, expanded }: { chart: FactorChart; expanded: boolean }) {
         <ul>
           {chart.modelGap !== null && <li>{t.otherGap(deg(chart.modelGap))}</li>}
           {chart.referenceState !== null && <li>{t.otherReference(deg(chart.referenceState))}</li>}
+          {chart.left.length > 0 && <li>{ta.otherLeft(deg(chart.leftSum))}</li>}
         </ul>
         <p>{t.otherNot}</p>
       </details>
+      {chart.left.length > 0 && (
+        <p className="factors__note">{ta.leftPhysics(chart.left.map((bar) => bar.label.toLowerCase()).join(', '), deg(chart.leftSum))}</p>
+      )}
       <p className="factors__sign">{t.sign}</p>
     </>
   );
@@ -111,8 +120,22 @@ function Checks({ physics }: { physics: CityPhysics }) {
   );
 }
 
+const NOTHING_LEFT_OUT: ReadonlySet<string> = new Set();
+
+interface PhysicsFactorsProps {
+  cityId: string;
+  cityName: string;
+  titled?: boolean;
+  /** Groups the reader left out: not drawn, counted in Other. */
+  excluded?: ReadonlySet<string>;
+  /** Leaves a group out or brings it back; without it the chart has no switches (the report). */
+  onToggle?: (group: string) => void;
+  /** The statistic of the heat island at the top of the panel, named in the intro. */
+  stat?: IslandStat;
+}
+
 /** The city's heat island split by physical factor, or why there is no physics for this city. */
-export function PhysicsFactors({ cityId, cityName, titled = true }: { cityId: string; cityName: string; titled?: boolean }) {
+export function PhysicsFactors({ cityId, cityName, titled = true, excluded = NOTHING_LEFT_OUT, onToggle, stat = 'median' }: PhysicsFactorsProps) {
   // In the report the block has no title of its own and nothing is folded: paper has no buttons.
   const expanded = !titled;
   const titleId = useId();
@@ -122,7 +145,7 @@ export function PhysicsFactors({ cityId, cityName, titled = true }: { cityId: st
   const state = useAsync(loadPhysics, []);
   if (state.status !== 'ready') return null;
   const physics = state.data[cityId];
-  const chart = physics ? factorChart(physics.budget, locale) : null;
+  const chart = physics ? factorChart(physics.budget, locale, excluded) : null;
   if (!physics || !chart) {
     return (
       <section className="factors" aria-labelledby={titleId}>
@@ -141,7 +164,10 @@ export function PhysicsFactors({ cityId, cityName, titled = true }: { cityId: st
       </h2>
       {titled && <p className="factors__bridge">{t.bridge}</p>}
       <p className="factors__lead">{t.lead(warm?.label ?? null, formatDegSigned(warm?.value ?? 0, 2), cool?.label ?? null, formatDegSigned(cool?.value ?? 0, 2))}</p>
-      <p className="factors__intro">{t.intro(cityName, formatDegSigned(chart.observed, 2))}</p>
+      <p className="factors__intro">{t.intro(cityName, formatDegSigned(chart.observed, 2), stat === 'median')}</p>
+      {onToggle && physics.budget && (
+        <GroupToggles groups={physics.budget.groups.map((group) => ({ id: group.id, label: physicsGroupLabel(group.id, locale) }))} excluded={excluded} onToggle={onToggle} />
+      )}
       <Chart chart={chart} expanded={expanded} />
       <h3 className="factors__subtitle">{t.missingTitle}</h3>
       <ul className="factors__missing">

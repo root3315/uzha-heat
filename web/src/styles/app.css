@@ -3372,3 +3372,121 @@ details[open]::details-content {
     transition: none;
   }
 }
+
+/* ---------- The reader's analysis choices (app-spec 5, 8, 10) ---------- */
+/* Two or three pills side by side, the pressed one in ink: median or average, pixels or isotherms. */
+.segmented {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.figure__island {
+  margin: 14px 0 16px;
+}
+.figure__island-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  font: 500 0.92rem/1.3 var(--font-body);
+}
+/* Which factor groups count: folded to one line, a list of checkboxes when opened. */
+.toggles {
+  margin-top: 10px;
+}
+.toggles__summary {
+  width: fit-content;
+  min-height: 32px;
+  padding: 6px 0;
+  color: var(--ink-2);
+  font: 400 0.72rem/1.4 var(--font-mono);
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.toggles__summary:hover {
+  color: var(--ink);
+}
+.toggles__list {
+  display: grid;
+  gap: 2px;
+  margin: 2px 0 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.toggles__item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  font: 400 0.84rem/1.25 var(--font-body);
+  cursor: pointer;
+}
+.toggles__item input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--ink);
+}
+.area__reference {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 14px;
+}
+/* The second layer's key sits under the first, set apart by a hairline. */
+.layer-key--top {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.layer-key__swatch--line {
+  height: 3px;
+  margin-top: 4px;
+  margin-bottom: 3px;
+}
+.layer-key__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+.layer-key__actions .layer-key__unit {
+  margin-right: auto;
+}
+.layer-key__pixels {
+  max-width: 280px;
+  margin-top: 0;
+}
+.map-layers__top {
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.map-layers__top select {
+  min-height: 40px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--paper-2);
+  color: var(--ink);
+  font: 400 16px/1 var(--font-body);
+  cursor: pointer;
+}
+/* On a phone two keys stacked would cover the map: there each keeps its steps, opacity and buttons, and the notes go. */
+@media (max-width: 860px) {
+  .map-legend:has(.layer-key) .layer-key__pixels,
+  .map-legend:has(.layer-key--top) .layer-key__about,
+  .map-legend:has(.layer-key--top) .layer-key__source,
+  .map-legend:has(.layer-key--top) .layer-key__note {
+    display: none;
+  }
+  .map-legend:has(.layer-key--top) .marks-key {
+    display: none;
+  }
+}

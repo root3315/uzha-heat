@@ -4,12 +4,12 @@ import { sourcesLine } from '../domain/answers';
 import type { CityModel } from '../domain/cityModel';
 import { cityName, periodText } from '../domain/dataTexts';
 import { cellsToCsv, cellsToGeoJson } from '../domain/exportCells';
-import { drawableLayers, isPhysicsLayer, layerMenu, type MapLayer } from '../domain/layers';
+import { drawableLayers, isPhysicsLayer, layerMenu, topDrawing, type MapLayer } from '../domain/layers';
 import { refinePlace, type PickedPlace } from '../domain/pickedPlace';
 import { PRECISION } from '../domain/placeName';
 import { cellProfile, districtAt } from '../domain/places';
 import { sampleTransect, type LonLat, type Sample, type Transect } from '../domain/transect';
-import { CityMap, type CityMapHandle, type MapMark, type MapMode } from '../map/CityMap';
+import { CityMap, type CityMapHandle, type MapMark, type MapMode, type TopLayer } from '../map/CityMap';
 import type { Ground } from '../map/style';
 import { renderMapImage } from '../map/snapshot';
 import { readTokens } from '../map/tokens';
@@ -17,7 +17,24 @@ import { Report } from '../report/Report';
 import { CitySwitcher } from './CitySwitcher';
 import { downloadBlob, downloadText } from './download';
 import { prefersReducedMotion, useViewport } from './hooks';
-import { readSharedArea, readSharedLayer, readSharedMeasure, readSharedPanels, readSharedView, sharedViewQuery, withArea, withLayer, withPanels } from '../domain/shareLink';
+import {
+  readSharedAnalysis,
+  readSharedArea,
+  readSharedLayer,
+  readSharedMeasure,
+  readSharedPanels,
+  readSharedView,
+  sharedViewQuery,
+  withAnalysis,
+  withArea,
+  withLayer,
+  withPanels,
+  type SharedAnalysis,
+  type SurfaceView,
+} from '../domain/shareLink';
+import type { IslandStat } from '../domain/stats';
+import { ANALYSIS_TEXTS } from './analysis.texts';
+import { Segmented } from './AnalysisControls';
 import { useTourAction } from './tourActions';
 import { areaProblem, edgeWouldCross, MAX_CORNERS, type AreaProblem } from '../domain/drawnArea';
 import { AreaStats } from './AreaStats';
@@ -33,7 +50,7 @@ import { CoverKey, GroundSwitch } from './GroundSwitch';
 import { DayNightSwipe, SwipeKeys } from './DayNightSwipe';
 import { onNightSide, SWIPE_START } from '../domain/swipe';
 import { SWIPE_TEXTS } from './swipe.texts';
-import { useLandCover, useNight, useOverlay, usePhoto } from './mapLayers';
+import { surfaceContoursOf, surfacePixelsOf, useLandCover, useNight, useOverlay, usePhoto } from './mapLayers';
 import { Panel } from './panel/Panel';
 import { PlaceSearch } from './PlaceSearch';
 import { WeatherSummary } from './Weather';
@@ -70,6 +87,7 @@ export function Tool({ model, cities, onCity }: ToolProps) {
   const locale = useLocale();
   const t = TOOL_TEXTS[locale];
   const ta = AREA_TEXTS[locale];
+  const tx = ANALYSIS_TEXTS[locale];
   const [transect, setTransect] = useState<Transect>(model.defaultTransect);
   const [drawing, setDrawing] = useState(false);
   // What a link opens besides the place: the causes, the people, the swipe, the report.
@@ -105,6 +123,19 @@ export function Tool({ model, cities, onCity }: ToolProps) {
   // The reader's own area, closed; and the corners of one being drawn (null when none is).
   const [area, setArea] = useState<LonLat[] | null>(() => readSharedArea(window.location.search));
   const [areaDraft, setAreaDraft] = useState<LonLat[] | null>(null);
+  // What the corners being drawn will make: the reader's area, or the reference its heat island is measured against.
+  const [draftFor, setDraftFor] = useState<'area' | 'reference'>('area');
+  // The reader's analysis choices: the statistic, the factor groups left out, the day surface's view, a second layer
+  // and an own reference area (app-spec 5, 8, 10). All in the address, so a link or the tour opens them.
+  const [analysis, setAnalysis] = useState<SharedAnalysis>(() => readSharedAnalysis(window.location.search));
+  const choose = (change: Partial<SharedAnalysis>) => setAnalysis((current) => ({ ...current, ...change }));
+  const excluded = useMemo(() => new Set(analysis.exclude), [analysis.exclude]);
+  const toggleGroup = useCallback(
+    (group: string) => setAnalysis((current) => ({ ...current, exclude: current.exclude.includes(group) ? current.exclude.filter((id) => id !== group) : [...current.exclude, group] })),
+    [],
+  );
+  const setStat = useCallback((stat: IslandStat) => setAnalysis((current) => ({ ...current, stat })), []);
+  const [topOpacity, setTopOpacity] = useState(1);
   // Why the last corner or the closing was refused, said under the drawing bar until the next try.
   const [areaNote, setAreaNote] = useState<AreaProblem | 'edge' | 'many' | null>(null);
   const areaRef = useRef<HTMLDivElement>(null);
@@ -120,8 +151,10 @@ export function Tool({ model, cities, onCity }: ToolProps) {
   const physicsAvailability = usePhysicsAvailability(detail.city.id);
   const menu = useMemo(() => layerMenu(detail, night, physicsAvailability), [detail, night, physicsAvailability]);
   const layer = drawableLayers(menu).includes(chosenLayer) ? chosenLayer : 'lst';
+  // The second layer, when it can be drawn and is not the main one.
+  const chosenTop = analysis.top !== null && analysis.top !== layer && drawableLayers(menu).includes(analysis.top) ? analysis.top : null;
   // The physics is solved for the whole city the first time one of its layers is picked, then kept for the page.
-  const physics = useCityPhysics(detail, isPhysicsLayer(layer));
+  const physics = useCityPhysics(detail, isPhysicsLayer(layer) || (chosenTop !== null && isPhysicsLayer(chosenTop)));
   const physicsCells = physics.status === 'ready' ? physics.solved.cells : null;
   // How strongly the chosen layer's colours are drawn over the ground.
   const [opacity, setOpacity] = useState(1);
@@ -142,7 +175,30 @@ export function Tool({ model, cities, onCity }: ToolProps) {
   };
   // While comparing, the working map is the day; the night is drawn beside it by the swipe.
   const shownLayer = comparing ? 'lst' : layer;
-  const overlay = useOverlay(model, shownLayer, night, physicsCells);
+  // The day surface as stored, cell by cell, or as smoothed isotherms (app-spec 10.1).
+  const pixelsOf = (shown: MapLayer) => shown === 'lst' && analysis.view === 'pixels';
+  const cellOverlay = useOverlay(model, shownLayer, night, physicsCells);
+  const overlay = pixelsOf(shownLayer) ? surfacePixelsOf(model) : cellOverlay;
+  // No second layer while comparing day and night: the bar already splits the map in two.
+  const top = comparing ? null : chosenTop;
+  const topCells = useOverlay(model, top ?? 'lst', night, physicsCells);
+  const topOverlay = top === null ? null : top === 'lst' ? (pixelsOf('lst') ? surfacePixelsOf(model) : surfaceContoursOf(model)) : topCells;
+  const topLines = top !== null && topDrawing(shownLayer, top, shownGround === 'cover') === 'lines';
+  const topLayer = useMemo<TopLayer | null>(
+    () => (topOverlay ? { overlay: topOverlay, drawing: topLines ? 'lines' : 'fill', opacity: topOpacity } : null),
+    [topOverlay, topLines, topOpacity],
+  );
+  const chooseTop = (next: MapLayer | null) => {
+    choose({ top: next });
+    setTopOpacity(1);
+  };
+  const swapLayers = () => {
+    if (!top) return;
+    chooseLayer(top);
+    choose({ top: layer });
+    setOpacity(topOpacity);
+    setTopOpacity(opacity);
+  };
   const { cellUnder, describe: describeLayer } = useReadout(model, shownLayer, { night, physics: physicsCells, labelled: true });
   const { describe: describeNight } = useReadout(model, 'night', { night, labelled: true });
   const mainMap = useCallback(() => mapRef.current?.map() ?? null, []);
@@ -159,7 +215,11 @@ export function Tool({ model, cities, onCity }: ToolProps) {
 
   const profile = useMemo(() => sampleTransect(model.source, transect), [model, transect]);
   const place = useMemo(() => (picked ? cellProfile(detail, picked.cell) : null), [detail, picked]);
-  const content = useMemo(() => panelContent(model, place, picked?.title ?? '', picked?.site ?? null, locale), [model, place, picked, locale]);
+  const content = useMemo(
+    () => panelContent(model, place, picked?.title ?? '', picked?.site ?? null, locale, { stat: analysis.stat, excluded }),
+    [model, place, picked, locale, analysis.stat, excluded],
+  );
+  const panelAnalysis = useMemo(() => ({ onStat: setStat, excluded, onToggle: toggleGroup }), [setStat, excluded, toggleGroup]);
   const padding = useMemo(() => (narrow ? { top: 64, right: 24, bottom: 24, left: 24 } : { top: 32, right: 40, bottom: 32, left: 32 }), [narrow]);
 
   const pick = useCallback(
@@ -202,6 +262,8 @@ export function Tool({ model, cities, onCity }: ToolProps) {
       if (linkedArea) setArea(linkedArea);
       return;
     }
+    setAnalysis(readSharedAnalysis(navigatedSearch));
+    setTopOpacity(1);
     stopTourMoves();
     const panels = readSharedPanels(navigatedSearch);
     const { place: linkedPlace } = readSharedView(navigatedSearch);
@@ -241,6 +303,7 @@ export function Tool({ model, cities, onCity }: ToolProps) {
     later(stepMs * (corners.length + 1), () => {
       setAreaDraft(null);
       setArea(corners);
+      choose({ reference: null });
     });
   });
   // And slides the day and night bar through a few stops, eased between them.
@@ -266,13 +329,16 @@ export function Tool({ model, cities, onCity }: ToolProps) {
   // While the menu is still being worked out the layer asked for is kept in the address, not dropped for the default.
   const settling = physicsAvailability === 'checking' || (chosenLayer === 'night' && !night);
   const sharedLayer = settling ? chosenLayer : layer;
+  const sharedTop = settling ? analysis.top : chosenTop;
+  const sharedReference = area ? analysis.reference : null;
   // The address always says what is on screen, so copying it from the bar shares this exact view.
   useEffect(() => {
     const panels = { causes: mode === 'causes', people, swipe: swipe !== null, report: reporting };
-    const query = withPanels(withLayer(withArea(sharedViewQuery({ place: picked?.point ?? null, threeD, ground: shownGround, locale }), area), sharedLayer), panels);
+    const view = withPanels(withLayer(withArea(sharedViewQuery({ place: picked?.point ?? null, threeD, ground: shownGround, locale }), area), sharedLayer), panels);
+    const query = withAnalysis(view, { ...analysis, top: sharedTop, reference: sharedReference });
     const url = `${window.location.pathname}${query}${window.location.hash}`;
     if (url !== `${window.location.pathname}${window.location.search}${window.location.hash}`) window.history.replaceState(window.history.state, '', url);
-  }, [picked?.point, threeD, shownGround, locale, area, sharedLayer, mode, people, swipe !== null, reporting]);
+  }, [picked?.point, threeD, shownGround, locale, area, sharedLayer, mode, people, swipe !== null, reporting, analysis, sharedTop, sharedReference]);
 
   const [shared, setShared] = useState(false);
   const share = async () => {
@@ -338,15 +404,20 @@ export function Tool({ model, cities, onCity }: ToolProps) {
     setAreaDraft(null);
     setAreaNote(null);
   };
-  const toggleArea = () => {
-    if (areaDraft !== null) {
-      cancelArea();
-      return;
-    }
+  const startDraft = (target: 'area' | 'reference') => {
+    setDraftFor(target);
     setDrawing(false);
     setAreaDraft([]);
     setAreaNote(null);
     if (narrow) bringMap();
+  };
+  const toggleArea = () => {
+    if (areaDraft !== null) cancelArea();
+    else startDraft('area');
+  };
+  const clearArea = () => {
+    setArea(null);
+    choose({ reference: null });
   };
   const addCorner = (point: LonLat) => {
     if (!areaDraft) return;
@@ -368,7 +439,12 @@ export function Tool({ model, cities, onCity }: ToolProps) {
       setAreaNote(problem);
       return;
     }
-    setArea(areaDraft);
+    // A new area starts against its ring; a reference belongs to the area it was drawn for.
+    if (draftFor === 'reference') choose({ reference: areaDraft });
+    else {
+      setArea(areaDraft);
+      choose({ reference: null });
+    }
     cancelArea();
   };
   // A closed area brings its numbers into view: the panel scrolls to them, on a phone the page does.
@@ -444,6 +520,24 @@ export function Tool({ model, cities, onCity }: ToolProps) {
       {narrow ? SWIPE_TEXTS[locale].compareShort : SWIPE_TEXTS[locale].compare}
     </button>
   );
+  // Pixels or isotherms, offered while the day surface is on the map, as the main layer or on top.
+  const viewSwitch = (shownLayer === 'lst' || top === 'lst') && (
+    <Segmented<SurfaceView>
+      label={tx.viewLabel}
+      value={analysis.view}
+      options={[
+        { value: 'pixels', label: tx.pixels },
+        { value: 'isotherms', label: tx.isotherms },
+      ]}
+      onChange={(view) => choose({ view })}
+    />
+  );
+  const beside = (swipeButton || viewSwitch) && (
+    <>
+      {swipeButton}
+      {viewSwitch}
+    </>
+  );
   // Back to the button that opened it, so a keyboard reader is not left at the top of the page.
   const closeReport = () => {
     setReporting(false);
@@ -464,9 +558,9 @@ export function Tool({ model, cities, onCity }: ToolProps) {
   const touch = narrow || isTouch();
   const corners = areaDraft?.length ?? 0;
   const areaBar = areaDraft !== null && (
-    <div className="map-draw" role="toolbar" aria-label={ta.drawBar}>
+    <div className="map-draw" role="toolbar" aria-label={draftFor === 'reference' ? tx.drawingReference : ta.drawBar}>
       <p className="map-draw__status" role="status">
-        {areaNote ? ta.problem[areaNote] : corners === 0 ? ta.start(touch) : ta.more(corners, touch)}
+        {areaNote ? ta.problem[areaNote] : corners === 0 ? (draftFor === 'reference' ? tx.referenceStart(touch) : ta.start(touch)) : ta.more(corners, touch)}
       </p>
       <span className="map-draw__buttons">
         <button type="button" className="pill pill--small pill--ink" onClick={closeArea} disabled={corners < 3}>
@@ -550,6 +644,8 @@ export function Tool({ model, cities, onCity }: ToolProps) {
           drawing={drawing}
           onDrawingEnd={() => setDrawing(false)}
           area={area}
+          reference={area ? analysis.reference : null}
+          top={topLayer}
           areaDraft={areaDraft}
           onAreaCorner={addCorner}
           onAreaClose={closeArea}
@@ -572,8 +668,9 @@ export function Tool({ model, cities, onCity }: ToolProps) {
           {narrow && (
             <MapBar label={t.mapToolbar} moreLabel={t.mapToolbarMore}>
               {switcher}
-              <LayerMenu menu={menu} layer={shownLayer} onChange={chooseLayer} compact />
+              <LayerMenu menu={menu} layer={shownLayer} onChange={chooseLayer} compact top={chosenTop} onTop={chooseTop} />
               {swipeButton}
+              {viewSwitch}
               <button type="button" className="pill pill--small" aria-pressed={drawing} onClick={toggleDrawing}>
                 {drawing ? t.drawing : t.section}
               </button>
@@ -592,14 +689,15 @@ export function Tool({ model, cities, onCity }: ToolProps) {
           )}
           {!narrow && threeDButton}
           {!narrow && <GroundSwitch ground={shownGround} onChange={chooseGround} hasCover={cover !== null} compact={false} />}
-          {!narrow && <LayerMenu menu={menu} layer={shownLayer} onChange={chooseLayer} compact={false} beside={swipeButton} />}
+          {!narrow && <LayerMenu menu={menu} layer={shownLayer} onChange={chooseLayer} compact={false} beside={beside} top={chosenTop} onTop={chooseTop} />}
           {comparing && night && <DayNightSwipe getMap={mainMap} model={model} night={night} ground={shownGround} at={swipe} onMove={setSwipe} />}
           {comparing && night && <SwipeKeys model={model} night={night} hour={detail.energy?.localHour ?? 11} />}
           {/* On a wide screen the keys sit on the map, next to what they explain, and the map never changes size. On a phone
               only the layer's key does: the others go under the section. */}
-          {!comparing && (layer !== 'lst' || planMarks || (shownGround === 'cover' && cover) || (!narrow && (mode === 'causes' || people))) && (
+          {!comparing && (layer !== 'lst' || top || pixelsOf(layer) || planMarks || (shownGround === 'cover' && cover) || (!narrow && (mode === 'causes' || people))) && (
             <div className="map-legend">
               <MarksKey plan={planMarks?.length ?? 0} words={t.marksKey} />
+              {(pixelsOf(layer) || top === 'lst') && <p className="layer-key__note layer-key__pixels">{analysis.view === 'pixels' ? tx.pixelsNote : tx.isothermsNote}</p>}
               {layer !== 'lst' && (
                 <LayerKey
                   layer={layer}
@@ -609,6 +707,32 @@ export function Tool({ model, cities, onCity }: ToolProps) {
                   period={periodText((layer === 'night' ? night?.period : detail.period.label) ?? '', locale)}
                   opacity={opacity}
                   onOpacity={setOpacity}
+                />
+              )}
+              {top && (
+                <LayerKey
+                  layer={top}
+                  overlay={topOverlay}
+                  physics={physics}
+                  hour={detail.energy?.localHour ?? 11}
+                  period={periodText((top === 'night' ? night?.period : detail.period.label) ?? '', locale)}
+                  opacity={topOpacity}
+                  onOpacity={setTopOpacity}
+                  lines={topLines}
+                  extra={
+                    <>
+                      {topLines && <p className="layer-key__note">{tx.topLines}</p>}
+                      <p className="layer-key__actions">
+                        <span className="layer-key__unit">{tx.onTop}</span>
+                        <button type="button" className="pill pill--small" aria-label={tx.swapLabel} onClick={swapLayers}>
+                          {tx.swap}
+                        </button>
+                        <button type="button" className="pill pill--small" aria-label={tx.removeLabel} onClick={() => chooseTop(null)}>
+                          {tx.remove}
+                        </button>
+                      </p>
+                    </>
+                  }
                 />
               )}
               {!narrow && mode === 'causes' && <CauseKey model={model} />}
@@ -646,12 +770,26 @@ export function Tool({ model, cities, onCity }: ToolProps) {
           area={
             area && (
               <div ref={areaRef}>
-                <AreaStats model={model} area={area} measure={measure} onClear={() => setArea(null)} />
+                <AreaStats
+                  model={model}
+                  area={area}
+                  measure={measure}
+                  onClear={clearArea}
+                  stat={analysis.stat}
+                  onStat={setStat}
+                  reference={analysis.reference}
+                  onDrawReference={() => startDraft('reference')}
+                  onClearReference={() => choose({ reference: null })}
+                />
               </div>
             )
           }
           footer={footer}
-          onPick={pick} onPlan={showPlan} planOpen={planMarks !== null || (!narrow && !planClosed)} />
+          onPick={pick}
+          onPlan={showPlan}
+          planOpen={planMarks !== null || (!narrow && !planClosed)}
+          analysis={panelAnalysis}
+        />
       </aside>
       {reporting && <Report model={model} cities={cities} transect={transect} place={picked ? content : null} onClose={closeReport} />}
     </main>

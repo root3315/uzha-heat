@@ -27,6 +27,8 @@ export const SOURCE = {
   overlayLines: 'overlay-lines',
   overlayGaps: 'overlay-gaps',
   night: 'night',
+  top: 'top',
+  reference: 'reference',
   satellite: 'satellite',
   photo: 'photo',
   cover: 'cover',
@@ -46,6 +48,9 @@ export const LAYER = {
   overlayLines: 'overlay-lines',
   overlayGaps: 'overlay-gaps',
   night: 'night',
+  topFill: 'top-fill',
+  topEdges: 'top-edges',
+  reference: 'reference',
   satellite: 'satellite',
   photo: 'photo',
   cover: 'cover',
@@ -204,6 +209,8 @@ export function buildStyle(model: CityModel, tokens: MapTokens): StyleSpecificat
       [SOURCE.overlayLines]: { type: 'geojson', data: EMPTY },
       [SOURCE.overlayGaps]: { type: 'geojson', data: EMPTY },
       [SOURCE.night]: { type: 'geojson', data: EMPTY },
+      [SOURCE.top]: { type: 'geojson', data: EMPTY },
+      [SOURCE.reference]: { type: 'geojson', data: EMPTY },
     },
     layers: [
       { id: 'ground', type: 'background', paint: { 'background-color': tokens.ground } },
@@ -270,6 +277,22 @@ export function buildStyle(model: CityModel, tokens: MapTokens): StyleSpecificat
         layout: { visibility: 'none' },
         paint: { 'fill-color': stepColor(tokens), 'fill-opacity': stepOpacity(tokens), 'fill-outline-color': withAlpha(tokens.ink, 0.12) },
       },
+      // A second layer over the first (app-spec 10.3): filled, or as its class edges only where two palettes would mix.
+      // Moved under the masks while the main layer is under them too, so both end at the same edge.
+      {
+        id: LAYER.topFill,
+        type: 'fill',
+        source: SOURCE.top,
+        layout: { visibility: 'none' },
+        paint: { 'fill-color': stepColor(tokens), 'fill-opacity': stepOpacity(tokens), 'fill-antialias': false },
+      },
+      {
+        id: LAYER.topEdges,
+        type: 'line',
+        source: SOURCE.top,
+        layout: { 'line-join': 'round', visibility: 'none' },
+        paint: { 'line-color': stepColor(tokens), 'line-width': 1.6 },
+      },
       { id: 'water', type: 'fill', source: SOURCE.basemap, 'source-layer': 'water', paint: { 'fill-color': tokens.water } },
       {
         id: 'waterway',
@@ -307,6 +330,15 @@ export function buildStyle(model: CityModel, tokens: MapTokens): StyleSpecificat
       // The reader's own area: an ink outline in a paper casing, no fill, so the heat inside keeps its colours.
       { id: 'area-casing', type: 'line', source: SOURCE.area, layout: { 'line-join': 'round' }, paint: { 'line-color': tokens.ground, 'line-width': 5 } },
       { id: 'area-line', type: 'line', source: SOURCE.area, layout: { 'line-join': 'round' }, paint: { 'line-color': tokens.ink, 'line-width': 2 } },
+      // The reader's own reference area for it: dashed, so it is never taken for a second area of interest.
+      { id: 'reference-casing', type: 'line', source: SOURCE.reference, layout: { 'line-join': 'round' }, paint: { 'line-color': tokens.ground, 'line-width': 5 } },
+      {
+        id: LAYER.reference,
+        type: 'line',
+        source: SOURCE.reference,
+        layout: { 'line-join': 'round' },
+        paint: { 'line-color': tokens.ink, 'line-width': 2, 'line-dasharray': [1, 1.5] },
+      },
       {
         id: 'area-draft-line',
         type: 'line',
