@@ -3593,8 +3593,11 @@ details[open]::details-content {
   }
 }
 
-/* The demo tour's pointer, playing on its own: above everything, never in the way of a click. */
+/* The demo tour's pointer, playing on its own: above everything, never in the way of a click. Blue, which neither the
+   heat's oranges and browns nor the grey basemap use, so the eye finds it at once in a video. */
 .demo-cursor-layer {
+  --cursor-blue: #2563eb;
+  --cursor-blue-soft: rgba(37, 99, 235, 0.35);
   position: fixed;
   inset: 0;
   z-index: 60;
@@ -3612,10 +3615,10 @@ details[open]::details-content {
 .demo-cursor.is-on {
   opacity: 1;
 }
-/* The tip of the arrow sits on the point. */
+/* The tip of the arrow, (3, 2) of its 24 drawn at 32 px, sits on the point; some 28 px tall with its edge. */
 .demo-cursor__hand {
-  margin: -4px 0 0 -6px;
-  transform-origin: 6px 4px;
+  margin: -2.667px 0 0 -4px;
+  transform-origin: 4px 2.667px;
   transition: transform 0.16s var(--ease-out);
 }
 .demo-cursor__hand.is-down {
@@ -3624,22 +3627,29 @@ details[open]::details-content {
 .demo-cursor__hand svg {
   display: block;
   overflow: visible;
-  filter: drop-shadow(0 2px 3px rgba(18, 20, 23, 0.32));
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.28));
 }
+/* Round joins on both strokes round every corner; the white one shows some 1.75 px round the blue. */
 .demo-cursor__hand path {
-  fill: var(--ink);
-  stroke: var(--paper);
-  stroke-width: 1.4;
   stroke-linejoin: round;
-  paint-order: stroke;
+}
+.demo-cursor__edge {
+  fill: #fff;
+  stroke: #fff;
+  stroke-width: 4;
+}
+.demo-cursor__body {
+  fill: var(--cursor-blue);
+  stroke: var(--cursor-blue);
+  stroke-width: 1.4;
 }
 .demo-cursor__ring {
   position: absolute;
-  width: 44px;
-  height: 44px;
-  border: 2px solid var(--ink);
+  width: 46px;
+  height: 46px;
+  border: 3px solid var(--cursor-blue-soft);
   border-radius: 50%;
-  box-shadow: 0 0 0 1px rgba(236, 238, 235, 0.6);
+  background: rgba(37, 99, 235, 0.12);
   transform: translate(-50%, -50%) scale(0.2);
   opacity: 0;
 }
