@@ -293,6 +293,24 @@ n, Pearson r, Spearman ρ, mean difference, RMSE and how much of our hottest 10 
 `pipeline/cache/compare-<city>-<file>.json`. For air temperature the difference is expected; r and the hottest-10 %
 overlap say whether the heat is in the same places.
 
+**Demo video** (2–3 minutes, up to 3:00, 1920 × 1080): the demo tour recorded in a real Chrome, between an intro and
+an outro card, with English subtitles burned in and English and Russian subtitle tracks. Needs Chrome and ffmpeg with
+libass (`--ffmpeg <path>` if it is not on PATH); a Chrome window opens while it records.
+
+```bash
+cd web
+node scripts/record-demo.mjs                 # builds, serves, records -> <out>/uzha-demo.mp4, uzha-demo.en.srt, uzha-demo.ru.srt
+node scripts/record-demo.mjs --lang ru       # the site in Russian -> uzha-demo-ru.mp4
+node scripts/record-demo.mjs --dry-run       # the plan and planned subtitles, no browser
+```
+
+`--out <dir>` sets where the files go (default: a temp folder; the video is not kept in git), `--url` records a running
+site instead of building, `--fallback` presses Next on a schedule for a tour that does not play itself, `--cap` is the
+length limit in seconds (180; a longer tour is cut before the outro, with a warning), `--show-card` keeps the
+tour's own card on screen (hidden by default: the subtitles carry its words). The Russian track of the English video
+takes the Russian captions from `web/src/ui/tour.texts.ts` on the same timings; `--lang ru` records the site itself in
+Russian. Subtitles are set in Onest when Python has fontTools (`pip install fonttools brotli`), else in the system sans.
+
 Hosting: [docs/deploy.md](docs/deploy.md).
 
 ## Dependencies
