@@ -232,7 +232,7 @@ python -m pipeline.all --buildings       # ещё и здания для 3D (б�
 cd web
 npm ci
 npm run dev        # http://localhost:5173
-npm test           # 350 юнит-тестов (Vitest), около 15 секунд
+npm test           # юнит-тесты (Vitest), меньше минуты
 npm run build      # результат в web/dist
 ```
 
@@ -258,7 +258,7 @@ PYTHONUTF8=1 python -m pipeline.run --all              # карта, модел�
 PYTHONUTF8=1 python -m pipeline.validate --all --web   # сверка с MODIS, ночь, кольца
 PYTHONUTF8=1 python -m pipeline.night --all            # night-<город>.json для карты (MODIS Aqua, 1 км)
 PYTHONUTF8=1 python -m pipeline.buildings              # здания для 3D (скачивает OSM и контуры Microsoft)
-python -m pytest pipeline/tests -q                     # 125 тестов, меньше минуты
+python -m pytest pipeline/tests -q                     # юнит-тесты, около минуты
 ```
 
 Пайплайн читает Landsat и Sentinel-2 из Microsoft Planetary Computer и кеширует каждый слой в `pipeline/cache/`.

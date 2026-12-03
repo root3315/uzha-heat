@@ -45,6 +45,24 @@ CITIES = {
         bbox=(64.36, 39.70, 64.54, 39.86),
         wiki_title="Бухара",
     ),
+    "namangan": City(
+        id="namangan",
+        name="Наманган",
+        name_en="Namangan",
+        country="Узбекистан",
+        center=(71.6726, 40.9996),
+        bbox=(71.52, 40.96, 71.75, 41.15),
+        wiki_title="Наманган",
+    ),
+    "andijan": City(
+        id="andijan",
+        name="Андижан",
+        name_en="Andijan",
+        country="Узбекистан",
+        center=(72.3507, 40.7833),
+        bbox=(72.28, 40.70, 72.44, 40.83),
+        wiki_title="Андижан",
+    ),
 }
 
 

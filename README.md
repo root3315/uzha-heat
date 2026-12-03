@@ -236,7 +236,7 @@ country view (https://uzha.mydevbox.xyz/uzbekistan) covers 20 cities from MODIS 
 cd web
 npm ci
 npm run dev        # http://localhost:5173
-npm test           # 350 unit tests (Vitest), about 15 seconds
+npm test           # unit tests (Vitest), under a minute
 npm run build      # output in web/dist
 ```
 
@@ -262,7 +262,7 @@ PYTHONUTF8=1 python -m pipeline.run --all              # map, model and model-<c
 PYTHONUTF8=1 python -m pipeline.validate --all --web   # MODIS check, night, rings
 PYTHONUTF8=1 python -m pipeline.night --all            # night-<city>.json for the map (MODIS Aqua, 1 km)
 PYTHONUTF8=1 python -m pipeline.buildings              # buildings for 3D (downloads OSM and Microsoft footprints)
-python -m pytest pipeline/tests -q                     # 125 tests, under a minute
+python -m pytest pipeline/tests -q                     # unit tests, about a minute
 ```
 
 The pipeline reads Landsat and Sentinel-2 from Microsoft Planetary Computer and caches every layer in `pipeline/cache/`.
