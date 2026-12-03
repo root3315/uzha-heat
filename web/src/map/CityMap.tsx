@@ -470,7 +470,12 @@ export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(
     const endDraft = () => {
       if (!draft) return;
       if (draft.moved) {
+        // Only the click that ends this very drag is swallowed. The map fires none after a drag, so the flag goes once
+        // this event is over; left set, it would swallow the reader's next pick.
         suppressClickRef.current = true;
+        window.setTimeout(() => {
+          suppressClickRef.current = false;
+        }, 0);
         latest.current.onDrawingEnd();
       }
       draft = null;
