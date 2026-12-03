@@ -1,0 +1,80 @@
+import { genitive } from '../i18n/russian';
+import { texts } from '../i18n/locale';
+
+const NBSP = ' ';
+
+/** The physics factor chart in the panel (theory Eq. 54–63). */
+export const PHYSICS_FACTOR_TEXTS = texts(
+  {
+    title: 'Why the city is hotter: physics',
+    lead: (warm: string | null, warmBy: string, cool: string | null, coolBy: string) =>
+      [warm && `Heats the most: ${warm.toLowerCase()}, ${warmBy}`, cool && `cools the most: ${cool.toLowerCase()}, ${coolBy}`].filter(Boolean).join('; ') + '.',
+    intro: (city: string, observed: string) =>
+      `The surface inside ${city} is ${observed} warmer than the ring around it (Landsat at about 11:00; area means, which add up exactly, while the headline uses medians). ` +
+      'The energy-balance model splits that by physical factor:',
+    axisCools: '← cools',
+    axisWarms: 'warms →',
+    sign: `Each bar: surface temperature as it is minus with that factor set to the ring's value, averaged over every order (Shapley). Positive${NBSP}=${NBSP}warms.`,
+    factors: 'All factors together',
+    other: 'Other',
+    observed: 'Observed by Landsat',
+    otherOpen: 'How Other is computed',
+    otherSum: (observed: string, factors: string, other: string) => `${observed} observed − ${factors} from the factors = ${other}.`,
+    otherGap: (gap: string) => `${gap}: where the model misses the satellite (observed contrast minus modelled).`,
+    otherReference: (value: string) =>
+      `${value}: what stays with every factor at the ring's value — air temperature by height, emissivity, natural albedos. They belong to no factor.`,
+    otherNot: 'It is a remainder of the accounting, not a heat source of its own.',
+    storageNote: 'Zero by day: roofs, roads and soil store heat in the city and in the ring by the same rules. The stored heat comes back at night, which Landsat does not see.',
+    missingTitle: 'Not split out here',
+    missing: [
+      { name: 'Aerosols', why: 'already inside the ERA5 sunlight; there is no separate radiative link to turn dust into degrees.' },
+      { name: 'Night', why: 'Landsat passes at about 11:00; the night heat island is shown from MODIS, without a physics split.' },
+      { name: 'Traffic and industry apart', why: 'human-made heat comes as one 1 km estimate (AH4GUC), not by source.' },
+    ],
+    checksTitle: 'Three checks, kept apart',
+    closure: 'Energy balance closes',
+    closureValue: (share: string) => `in ${share}% of cells, |F| < 0.1 W/m²`,
+    fit: 'Model against the satellite',
+    fitValue: (r2: string, mae: string, bias: string) => `R² ${r2}, mean error ${mae}, bias ${bias}, on held-out blocks`,
+    remainder: 'Left unexplained (Other)',
+    noPhysics: (city: string) =>
+      `The physics model is not published for ${city}: on held-out blocks it explains less than our bar of R²${NBSP}0.4, so the split above comes from the statistical model only.`,
+    estimate: 'Model-attributed contributions, not measurements.',
+  },
+  {
+    title: 'Почему в городе жарче: физика',
+    lead: (warm, warmBy, cool, coolBy) =>
+      [warm && `Сильнее всего греет ${warm.toLowerCase()}, ${warmBy}`, cool && `охлаждает ${cool.toLowerCase()}, ${coolBy}`].filter(Boolean).join('; ') + '.',
+    intro: (city, observed) =>
+      `Поверхность в черте ${genitive(city)} на ${observed} теплее кольца вокруг (Landsat около 11:00; средние по площади — они складываются точно, а в заголовке медианы). ` +
+      'Модель энергобаланса делит это по физическим факторам:',
+    axisCools: '← охлаждает',
+    axisWarms: 'греет →',
+    sign: `Каждый столбик: температура поверхности как есть минус с этим фактором, выставленным как в кольце, в среднем по всем порядкам (Шепли). Плюс${NBSP}=${NBSP}греет.`,
+    factors: 'Все факторы вместе',
+    other: 'Прочее',
+    observed: 'Наблюдает Landsat',
+    otherOpen: 'Как считается «Прочее»',
+    otherSum: (observed, factors, other) => `${observed} наблюдение − ${factors} от факторов = ${other}.`,
+    otherGap: (gap) => `${gap}: где модель расходится со спутником (наблюдаемый контраст минус модельный).`,
+    otherReference: (value) =>
+      `${value}: что остаётся, когда все факторы как в кольце, — температура воздуха по высоте, излучательная способность, альбедо природных поверхностей. Ни к одному фактору они не отнесены.`,
+    otherNot: 'Это остаток учёта, а не отдельный источник тепла.',
+    storageNote: 'Днём ноль: крыши, дороги и почва копят тепло в городе и в кольце по одним правилам. Накопленное возвращается ночью, а ночью Landsat не снимает.',
+    missingTitle: 'Отдельно не выделено',
+    missing: [
+      { name: 'Аэрозоли', why: 'уже внутри солнечной радиации ERA5; отдельной радиационной связи, чтобы перевести пыль в градусы, нет.' },
+      { name: 'Ночь', why: 'Landsat пролетает около 11:00; ночной остров тепла показан по MODIS, без физического разбора.' },
+      { name: 'Транспорт и промышленность порознь', why: 'антропогенное тепло — одна оценка 1 км (AH4GUC), без деления по источникам.' },
+    ],
+    checksTitle: 'Три проверки, не смешиваются',
+    closure: 'Энергобаланс сходится',
+    closureValue: (share) => `в ${share} % участков, |F| < 0,1 Вт/м²`,
+    fit: 'Модель против спутника',
+    fitValue: (r2, mae, bias) => `R² ${r2}, средняя ошибка ${mae}, смещение ${bias}, на отложенных блоках`,
+    remainder: 'Осталось необъяснённым («Прочее»)',
+    noPhysics: (city) =>
+      `Физическая модель для ${genitive(city)} не опубликована: на отложенных блоках она объясняет меньше нашего порога R²${NBSP}0,4, поэтому разбор выше — только по статистической модели.`,
+    estimate: 'Вклады, приписанные моделью, а не измерения.',
+  },
+);

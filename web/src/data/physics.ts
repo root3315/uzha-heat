@@ -30,6 +30,8 @@ export interface PhysicsBudget {
   other: number;
   /** Observed minus modelled contrast: the part of Other where the model misses the satellite. */
   modelGap: number | null;
+  /** The contrast left with every group at the ring's value: weather by height, emissivity, natural albedos. */
+  referenceState: number | null;
   /** Cells the budget was computed on, per side; null in a file without it. */
   sample: { inside: number; ring: number } | null;
 }
@@ -58,6 +60,8 @@ export interface CityPhysics {
   fluxes: { inside: Fluxes; ring: Fluxes } | null;
   budget: PhysicsBudget | null;
   scenarios: PhysicsScenario[];
+  /** Share of cells whose every tile closed its energy balance (|F| under the solver's tolerance), 0–1. */
+  converged: number | null;
   /** Bootstrap refits behind the ranges, and their percentiles. */
   replicates: number | null;
   interval: [number, number] | null;
@@ -87,7 +91,7 @@ function parseBudget(value: unknown): PhysicsBudget | null {
   if (!isObject(value) || !isNumber(value.observed) || !isNumber(value.other) || !Array.isArray(value.groups)) return null;
   const groups = value.groups.flatMap((g) => (isObject(g) && typeof g.id === 'string' && isNumber(g.contribution) ? [{ id: g.id, contribution: g.contribution }] : []));
   const sample = isObject(value.sample) && isNumber(value.sample.inside) && isNumber(value.sample.ring) ? { inside: value.sample.inside, ring: value.sample.ring } : null;
-  return { observed: value.observed, groups, other: value.other, modelGap: isNumber(value.modelGap) ? value.modelGap : null, sample };
+  return { observed: value.observed, groups, other: value.other, modelGap: isNumber(value.modelGap) ? value.modelGap : null, referenceState: isNumber(value.referenceState) ? value.referenceState : null, sample };
 }
 
 function parseScenario(value: unknown): PhysicsScenario | null {
@@ -121,6 +125,7 @@ function parseCity(value: unknown): CityPhysics | null {
     fluxes: fluxesInside && fluxesRing ? { inside: fluxesInside, ring: fluxesRing } : null,
     budget: parseBudget(value.budget),
     scenarios: Array.isArray(value.scenarios) ? value.scenarios.flatMap((s) => parseScenario(s) ?? []) : [],
+    converged: isNumber(value.converged) && value.converged >= 0 && value.converged <= 1 ? value.converged : null,
     replicates: isNumber(value.replicates) ? value.replicates : null,
     interval: Array.isArray(interval) && interval.length === 2 && interval.every(isNumber) ? [interval[0] as number, interval[1] as number] : null,
   };
