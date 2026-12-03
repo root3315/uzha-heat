@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { coolPavements, coolRoofs, greenRoofs, whatIfCell } from './scenarios';
+import { coolPavements, coolRoofs, greenRoofs, permeable, trees, wasteHeat, whatIfCell } from './scenarios';
 import { solveCell } from './solve';
 import { DEFAULT_PARAMS, TILE, type CellForcing, type CellInputs } from './types';
 
@@ -103,6 +103,18 @@ describe('what if, one cell', () => {
   it('green roofs take the substrate moisture when given', () => {
     expect(greenRoofs(BLOCK, 1.0, { soilMoisture: 0.3 }).soilMoisture).toBe(0.3);
     expect(greenRoofs(BLOCK, 1.0).soilMoisture).toBe(BLOCK.soilMoisture);
+  });
+  it('trees, permeable paving and less waste heat each cool the cell, more the further they go', () => {
+    for (const [mild, strong] of [
+      [(i: CellInputs) => trees(i, 0.05), (i: CellInputs) => trees(i, 0.2)],
+      [(i: CellInputs) => permeable(i, 0.3), (i: CellInputs) => permeable(i, 1.0)],
+      [(i: CellInputs) => wasteHeat(i, 0.2), (i: CellInputs) => wasteHeat(i, 0.8)],
+    ] as const) {
+      expect(run(mild).delta).toBeLessThan(0);
+      expect(run(strong).delta).toBeLessThan(run(mild).delta);
+    }
+    expect(trees(BLOCK, 0.2).fraction.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 12);
+    expect(permeable(BLOCK, 1.0, 'grass', 0.3).soilMoisture).toBe(0.3);
   });
 });
 

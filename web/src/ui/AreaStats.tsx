@@ -4,6 +4,7 @@ import { isNegligible } from '../domain/answers';
 import { causeLabel, causeWords } from '../domain/causes';
 import type { CityModel } from '../domain/cityModel';
 import { areaStats } from '../domain/drawnArea';
+import { AreaMeasure } from './AreaMeasure';
 import { AREA_TEXTS } from './drawnArea.texts';
 import { CauseIcon } from './icons';
 import { useFormats, useLocale } from './locale';
@@ -111,6 +112,7 @@ export function AreaStats({ model, area, onClear }: { model: CityModel; area: re
           <p className="factors__note">
             {t.coverageNote} {t.surfaceNote}
           </p>
+          <AreaMeasure model={model} cells={stats.insideCells} />
         </>
       )}
     </section>

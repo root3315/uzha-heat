@@ -148,6 +148,8 @@ export interface AreaStats {
   areaKm2: number;
   /** Cells with a centre inside the area, valid or not. */
   cells: number;
+  /** Their indices. */
+  insideCells: number[];
   /** Of those, cells with a surface temperature. */
   valid: number;
   /** Valid cells over the cells the area spans (its area over one cell's), at most 1. */
@@ -199,6 +201,7 @@ export function areaStats(detail: CityDetail, shape: AreaShape, toMetres: (point
   return {
     areaKm2: areaM2 / 1e6,
     cells: cells.inside.length,
+    insideCells: cells.inside,
     valid: valid.length,
     coverage: Math.min(1, valid.length / spanned),
     mean: meanOf(lst, valid),
