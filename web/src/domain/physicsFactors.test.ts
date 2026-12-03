@@ -29,6 +29,22 @@ describe('factorChart', () => {
     expect(factorChart(budget, 'en')?.scale).toBeCloseTo(1.971 * 1.1, 6);
   });
 
+  it('moves a group left out into Other, so the parts still add up to the observed contrast', () => {
+    const chart = factorChart(budget, 'en', new Set(['geometry', 'albedo']));
+    expect(chart?.bars.map((bar) => bar.id)).toEqual(['sealing', 'storage']);
+    expect(chart?.left.map((bar) => bar.id)).toEqual(['geometry', 'albedo']);
+    expect(chart?.leftSum).toBeCloseTo(-0.807, 3);
+    expect(chart?.other).toBeCloseTo(0.159 - 0.807, 3);
+    expect((chart?.factors ?? 0) + (chart?.other ?? 0)).toBeCloseTo(budget.observed, 9);
+    expect(chart?.observed).toBe(budget.observed);
+  });
+
+  it('adds up with nothing left out too', () => {
+    const chart = factorChart(budget, 'en');
+    expect(chart?.left).toEqual([]);
+    expect((chart?.factors ?? 0) + (chart?.other ?? 0)).toBeCloseTo(1.164 + 0.159, 9);
+  });
+
   it('has nothing to draw without groups', () => {
     expect(factorChart(null, 'en')).toBeNull();
     expect(factorChart({ ...budget, groups: [] }, 'en')).toBeNull();

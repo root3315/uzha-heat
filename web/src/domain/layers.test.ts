@@ -22,6 +22,8 @@ import {
   niceStep,
   sinusoidalToLonLat,
   stepDigits,
+  surfacePixels,
+  topDrawing,
 } from './layers';
 
 const read = (path: string): unknown => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
@@ -266,5 +268,45 @@ describe('the published files', () => {
     expect(layerValueAt(detail, null, 'le', 0)).toBe(le[0]);
     expect(Number.isNaN(layerValueAt({ cells: {} } as unknown as CityDetail, null, 'h', 0))).toBe(true);
     expect(Number.isNaN(layerValueAt(detail, null, 'tModel', 0))).toBe(true);
+  });
+});
+
+describe('surfacePixels', () => {
+  const detail = {
+    grid: { cellSizeM: 200, halfSizeDeg: [0.001, 0.0005], count: 3 },
+    cells: { lon: [69, 69.002, 69.004], lat: [41, 41, 41], lst: [40, Number.NaN, 47] },
+  } as unknown as CityDetail;
+  const levels = { thresholds: [41, 43, 45, 47, 49, 51], neutral: 2, major: [43, 47, 51] };
+
+  it('draws each cell with a temperature as its own square, in its class, and skips the empty ones', () => {
+    const { pixels, layer } = surfacePixels(detail, levels);
+    expect(layer).toBe('lst');
+    expect(pixels.features).toHaveLength(2);
+    expect(pixels.features.map((f) => f.properties)).toEqual([
+      { k: 0, c: 0, t: 40 },
+      { k: 4, c: 4, t: 47 },
+    ]);
+    const ring = pixels.features[0]?.geometry.coordinates[0] ?? [];
+    expect(ring[0]?.[0]).toBeCloseTo(68.999);
+    expect(ring[0]?.[1]).toBeCloseTo(40.9995);
+    expect(ring[2]?.[0]).toBeCloseTo(69.001);
+    expect(ring[2]?.[1]).toBeCloseTo(41.0005);
+  });
+});
+
+describe('topDrawing', () => {
+  it('fills an ink layer over anything', () => {
+    expect(topDrawing('lst', 'kStar', false)).toBe('fill');
+    expect(topDrawing('kStar', 'svf', true)).toBe('fill');
+  });
+
+  it('draws a temperature over a temperature, or over the land cover, as lines only', () => {
+    expect(topDrawing('lst', 'night', false)).toBe('lines');
+    expect(topDrawing('tModel', 'gap', false)).toBe('lines');
+    expect(topDrawing('kStar', 'lst', true)).toBe('lines');
+  });
+
+  it('fills a temperature over an ink layer', () => {
+    expect(topDrawing('kStar', 'lst', false)).toBe('fill');
   });
 });

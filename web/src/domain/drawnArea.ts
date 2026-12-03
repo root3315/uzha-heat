@@ -1,5 +1,5 @@
 import type { CityDetail, LonLat } from '../data/contract';
-import { quantile } from './stats';
+import { centreOf, quantile, type IslandStat } from './stats';
 import type { Metres } from './utm';
 
 /** A drawn area: its corners in order, the ring left open (the last corner is not the first repeated). */
@@ -131,11 +131,62 @@ export function areaCells(centres: readonly Point[], ring: readonly Point[]): Ar
   return { inside, ring: around };
 }
 
+/** Which cells the area's heat island is measured against: the ring around it, or an area the reader drew. */
+export type ReferenceSource = 'ring' | 'drawn';
+
+/** The reference's median height may differ from the area's by this much before the comparison is flagged, m. */
+export const MAX_HEIGHT_GAP_M = 100;
+/** A reference whose median cell is built up past this share, %, is mostly city, not countryside. */
+export const BUILT_UP_REFERENCE = 50;
+
+/** The reference cells: the ring by default; with a drawn reference, the cells inside it that are not in the area. */
+export function referenceCells(centres: readonly Point[], area: AreaCells, reference: readonly Point[] | null): { source: ReferenceSource; cells: number[] } {
+  if (!reference) return { source: 'ring', cells: area.ring };
+  const inArea = new Set(area.inside);
+  const cells = centres.flatMap((c, i) => (!inArea.has(i) && pointInRing(c, reference) ? [i] : []));
+  return { source: 'drawn', cells };
+}
+
+export interface ReferenceChecks {
+  /** Median height of the reference minus that of the area, m; null without heights. */
+  heightGap: number | null;
+  /** Median built-up share of the reference cells, %; null without the built-up column. */
+  builtUp: number | null;
+  /** The heights differ by more than MAX_HEIGHT_GAP_M. */
+  heightWarning: boolean;
+  /** The reference is mostly built up. */
+  builtWarning: boolean;
+}
+
+const medianOf = (column: readonly number[] | undefined, cells: readonly number[]): number | null => {
+  const finite = column ? cells.flatMap((i) => (Number.isFinite(column[i]) ? [column[i] as number] : [])) : [];
+  return finite.length ? quantile(finite, 0.5) : null;
+};
+
+/** What could make a reference a poor one (app-spec 5): another height than the area, or city rather than countryside. */
+export function referenceChecks(values: Readonly<Record<string, readonly number[]>>, area: readonly number[], reference: readonly number[]): ReferenceChecks {
+  const areaHeight = medianOf(values.elevation, area);
+  const referenceHeight = medianOf(values.elevation, reference);
+  const heightGap = areaHeight !== null && referenceHeight !== null ? referenceHeight - areaHeight : null;
+  const builtUp = medianOf(values.built, reference);
+  return {
+    heightGap,
+    builtUp,
+    heightWarning: heightGap !== null && Math.abs(heightGap) > MAX_HEIGHT_GAP_M,
+    builtWarning: builtUp !== null && builtUp > BUILT_UP_REFERENCE,
+  };
+}
+
 export interface AreaIsland {
-  /** Median inside minus median of the ring, °C; null when either side has too few valid cells. */
+  /** The statistic inside minus the same statistic over the reference, °C; null when either side has too few valid cells. */
   value: number | null;
-  ringMedian: number | null;
-  ringCells: number;
+  /** The statistic over the reference cells, °C; null without any. */
+  reference: number | null;
+  /** Reference cells with a surface temperature. */
+  referenceCells: number;
+  source: ReferenceSource;
+  stat: IslandStat;
+  checks: ReferenceChecks;
 }
 
 export interface FactorComparison {
@@ -178,22 +229,32 @@ const meanOf = (column: readonly number[] | undefined, cells: readonly number[])
   return n ? sum / n : Number.NaN;
 };
 
+export interface AreaOptions {
+  /** How each side of the heat island is summed up; the median by default. */
+  stat?: IslandStat;
+  /** The reader's own reference area, in place of the ring; null or absent for the ring. */
+  reference?: AreaShape | null;
+}
+
 /**
  * Everything the panel says about a drawn area. `toMetres` projects onto a plane in metres (the city's UTM zone);
  * `cityInside` marks the cells inside the city outline, the city the factors are compared with.
  */
-export function areaStats(detail: CityDetail, shape: AreaShape, toMetres: (point: LonLat) => Metres, cityInside: readonly boolean[]): AreaStats {
+export function areaStats(detail: CityDetail, shape: AreaShape, toMetres: (point: LonLat) => Metres, cityInside: readonly boolean[], options: AreaOptions = {}): AreaStats {
   const { lon, lat, lst, values, shap } = detail.cells;
+  const stat = options.stat ?? 'median';
   const ring = shape.map(toMetres);
   const centres = lon.map((x, i) => toMetres([x, lat[i] ?? 0]));
   const cells = areaCells(centres, ring);
+  const reference = referenceCells(centres, cells, options.reference?.map(toMetres) ?? null);
   const isValid = (i: number) => Number.isFinite(lst[i]);
   const valid = cells.inside.filter(isValid);
-  const ringValid = cells.ring.filter(isValid);
+  const referenceValid = reference.cells.filter(isValid);
   const temps = valid.map((i) => lst[i] as number);
   const median = temps.length ? quantile(temps, 0.5) : Number.NaN;
-  const ringMedian = ringValid.length ? quantile(ringValid.map((i) => lst[i] as number), 0.5) : null;
-  const enough = valid.length >= MIN_AREA_CELLS && ringValid.length >= MIN_AREA_CELLS;
+  const centre = temps.length ? centreOf(temps, stat) : Number.NaN;
+  const referenceCentre = referenceValid.length ? centreOf(referenceValid.map((i) => lst[i] as number), stat) : null;
+  const enough = valid.length >= MIN_AREA_CELLS && referenceValid.length >= MIN_AREA_CELLS;
   const areaM2 = ringArea(ring);
   const spanned = Math.max(1, Math.round(areaM2 / (detail.grid.cellSizeM * detail.grid.cellSizeM)));
   const city = lst.flatMap((_, i) => (cityInside[i] ? [i] : []));
@@ -207,7 +268,14 @@ export function areaStats(detail: CityDetail, shape: AreaShape, toMetres: (point
     mean: meanOf(lst, valid),
     median,
     weak: valid.length < MIN_AREA_CELLS,
-    island: { value: enough && ringMedian !== null ? median - ringMedian : null, ringMedian, ringCells: ringValid.length },
+    island: {
+      value: enough && referenceCentre !== null ? centre - referenceCentre : null,
+      reference: referenceCentre,
+      referenceCells: referenceValid.length,
+      source: reference.source,
+      stat,
+      checks: referenceChecks(values, valid, referenceValid),
+    },
     factors: AREA_FACTORS.filter((key) => present.has(key) && values[key]).map((key) => ({
       key,
       inside: meanOf(values[key], valid),

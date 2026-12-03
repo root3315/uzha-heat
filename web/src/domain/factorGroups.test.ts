@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CityDetail } from '../data/contract';
-import { groupShares, islandBudget } from './factorGroups';
+import { groupOf, groupShares, groupsPresent, islandBudget, keepContributions } from './factorGroups';
 
 const detail = (shap: Record<string, number[]>) => ({ cells: { lst: [40, 50], shap } }) as unknown as CityDetail;
 
@@ -44,5 +44,29 @@ describe('islandBudget', () => {
 
   it('gives nothing with too few cells on a side', () => {
     expect(islandBudget(city, 'en', inside, 3)).toBeNull();
+  });
+});
+
+describe('leaving factor groups out', () => {
+  it('knows the group of each factor', () => {
+    expect(groupOf('tree')).toBe('green');
+    expect(groupOf('roads')).toBe('built');
+    expect(groupOf('pop')).toBeNull();
+    expect(groupsPresent(['albedo', 'ndvi'])).toEqual(['green', 'surface']);
+  });
+
+  it('moves what an excluded group carried into the left-over sum', () => {
+    const contributions = { ndvi: 1.5, tree: -0.5, built: 2, albedo: 0.25 };
+    const result = keepContributions(contributions, new Set(['green']));
+    expect(result.kept).toEqual({ built: 2, albedo: 0.25 });
+    expect(result.left).toBeCloseTo(1);
+    expect(result.leftGroups).toEqual(['green']);
+    const total = Object.values(result.kept).reduce((a, b) => a + b, 0) + result.left;
+    expect(total).toBeCloseTo(3.25);
+  });
+
+  it('keeps everything with nothing excluded, and names only groups that had a factor', () => {
+    expect(keepContributions({ built: 1 }, new Set())).toEqual({ kept: { built: 1 }, left: 0, leftGroups: [] });
+    expect(keepContributions({ built: 1 }, new Set(['green'])).leftGroups).toEqual([]);
   });
 });

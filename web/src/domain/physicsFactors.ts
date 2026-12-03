@@ -32,8 +32,13 @@ export interface FactorBar {
 
 export interface FactorChart {
   bars: FactorBar[];
-  /** Sum of the groups, °C: the model's contrast with every group taken into account. */
+  /** Groups the reader left out of the attribution (app-spec 5, 8): not drawn, their contribution counted in Other. */
+  left: FactorBar[];
+  /** Their sum, °C, part of `other`. */
+  leftSum: number;
+  /** Sum of the groups drawn, °C. */
   factors: number;
+  /** Observed minus the groups drawn: the budget's own remainder plus the groups left out. */
   other: number;
   observed: number;
   /** Observed minus modelled contrast, part of Other; null when the file does not split Other. */
@@ -47,18 +52,30 @@ export interface FactorChart {
 /** Room past the longest bar, so its end is not at the edge of the chart. */
 const SCALE_ROOM = 1.1;
 
-/** The groups by size, largest first, then the totals; null without a budget. */
-export function factorChart(budget: PhysicsBudget | null, locale: Locale): FactorChart | null {
+const NOTHING_LEFT_OUT: ReadonlySet<string> = new Set();
+
+/**
+ * The groups by size, largest first, then the totals; null without a budget. A group in `excluded` is not drawn and its
+ * contribution goes into Other, so the bars and Other still add up to the observed contrast.
+ */
+export function factorChart(budget: PhysicsBudget | null, locale: Locale, excluded: ReadonlySet<string> = NOTHING_LEFT_OUT): FactorChart | null {
   if (!budget || budget.groups.length === 0) return null;
-  const bars = [...budget.groups]
+  const all = [...budget.groups]
     .sort((a, b) => Math.abs(b.contribution) - Math.abs(a.contribution))
     .map((group) => ({ id: group.id, label: physicsGroupLabel(group.id, locale), hatch: GROUP_HATCH[group.id] ?? group.id, value: group.contribution }));
-  const factors = bars.reduce((sum, bar) => sum + bar.value, 0);
-  const extent = Math.max(...bars.map((bar) => Math.abs(bar.value)), Math.abs(budget.other), Math.abs(budget.observed), Math.abs(factors));
+  const bars = all.filter((bar) => !excluded.has(bar.id));
+  const left = all.filter((bar) => excluded.has(bar.id));
+  const sum = (list: readonly FactorBar[]) => list.reduce((total, bar) => total + bar.value, 0);
+  const factors = sum(bars);
+  const leftSum = sum(left);
+  const other = budget.other + leftSum;
+  const extent = Math.max(...bars.map((bar) => Math.abs(bar.value)), Math.abs(other), Math.abs(budget.observed), Math.abs(factors));
   return {
     bars,
+    left,
+    leftSum,
     factors,
-    other: budget.other,
+    other,
     observed: budget.observed,
     modelGap: budget.modelGap,
     referenceState: budget.referenceState,

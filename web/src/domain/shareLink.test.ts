@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readSharedLayer, readSharedMeasure, readSharedPanels, readSharedPart, readSharedView, sharedViewQuery, withLayer, withLocale, withPanels, withPart } from './shareLink';
+import { readSharedAnalysis, withAnalysis, readSharedLayer, readSharedMeasure, readSharedPanels, readSharedPart, readSharedView, sharedViewQuery, withLayer, withLocale, withPanels, withPart } from './shareLink';
 
 describe('shared view links', () => {
   it('round-trips a place, 3D and the ground', () => {
@@ -71,5 +71,32 @@ describe('open panels and parts in a link', () => {
     expect(readSharedPart('?part=night')).toBe('night');
     expect(readSharedPart('?part=noon')).toBe('day');
     expect(withPart('?part=night', 'day')).toBe('');
+  });
+});
+
+describe('analysis choices in a link', () => {
+  const plain = { stat: 'median', exclude: [], view: 'isotherms', top: null, reference: null } as const;
+
+  it('reads nothing as the defaults', () => {
+    expect(readSharedAnalysis('')).toEqual(plain);
+    expect(withAnalysis('?layer=kStar', { ...plain, exclude: [] })).toBe('?layer=kStar');
+  });
+
+  it('round-trips the mean, the groups left out, the pixels, a top layer and a reference', () => {
+    const chosen = {
+      stat: 'mean' as const,
+      exclude: ['shade', 'green'],
+      view: 'pixels' as const,
+      top: 'kStar' as const,
+      reference: [[69.2, 41.3], [69.21, 41.3], [69.21, 41.31]] as [number, number][],
+    };
+    const query = withAnalysis('?lang=ru', chosen);
+    expect(query).toBe('?lang=ru&ref=69.2000,41.3000_69.2100,41.3000_69.2100,41.3100&stat=mean&exclude=green,shade&view=pixels&top=kStar');
+    expect(readSharedAnalysis(query)).toEqual({ ...chosen, exclude: ['green', 'shade'] });
+    expect(withAnalysis(query, { ...plain, exclude: [] })).toBe('?lang=ru');
+  });
+
+  it('ignores what it does not know', () => {
+    expect(readSharedAnalysis('?stat=mode&exclude=green,magic&view=3d&top=rainbow&ref=1,2')).toEqual({ ...plain, exclude: ['green'] });
   });
 });

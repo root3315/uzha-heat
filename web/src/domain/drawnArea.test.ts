@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CityDetail, LonLat } from '../data/contract';
-import { areaCells, areaProblem, areaStats, distanceToRing, edgeWouldCross, MIN_AREA_CELLS, pointInRing, ringArea, segmentsIntersect, selfIntersects } from './drawnArea';
+import { areaCells, areaProblem, areaStats, distanceToRing, edgeWouldCross, MIN_AREA_CELLS, pointInRing, referenceCells, referenceChecks, ringArea, segmentsIntersect, selfIntersects } from './drawnArea';
 import { readSharedArea, withArea } from './shareLink';
 
 const square = (x0: number, y0: number, size: number): LonLat[] => [
@@ -130,8 +130,36 @@ describe('areaStats', () => {
   it('measures the heat island against the ring around the area', () => {
     const { island } = areaStats(detail, area, metres, everything);
     expect(island.value).toBeCloseTo(4);
-    expect(island.ringMedian).toBe(44);
-    expect(island.ringCells).toBeGreaterThan(MIN_AREA_CELLS);
+    expect(island.reference).toBe(44);
+    expect(island.referenceCells).toBeGreaterThan(MIN_AREA_CELLS);
+    expect(island.source).toBe('ring');
+    expect(island.stat).toBe('median');
+  });
+
+  it('applies the mean to both sides alike when asked', () => {
+    // One very hot cell inside the area moves the mean, not the median.
+    const spiked = gridDetail((x, y) => ({ lst: x === 3100 && y === 3100 ? 148 : inSquare(x, y, 2000, 2000) ? 48 : 44, ndvi: 0.3, shap: 0 }));
+    const median = areaStats(spiked, area, metres, everything);
+    const mean = areaStats(spiked, area, metres, everything, { stat: 'mean' });
+    expect(median.island.value).toBeCloseTo(4);
+    expect(mean.island.stat).toBe('mean');
+    expect(mean.island.value).toBeCloseTo(48 + 100 / 100 - 44);
+  });
+
+  it('measures against a drawn reference instead of the ring', () => {
+    // The reference: the cooler 1 km strip at the west edge, 5 by 30 cells.
+    const strip = [[0, 0], [1000, 0], [1000, 6000], [0, 6000]] as LonLat[];
+    const { island } = areaStats(detail, area, metres, everything, { reference: strip });
+    expect(island.source).toBe('drawn');
+    expect(island.referenceCells).toBe(150);
+    expect(island.value).toBeCloseTo(4);
+  });
+
+  it('states nothing against a drawn reference of fewer than ten cells', () => {
+    const tiny = square(4500, 4500, 400);
+    const { island } = areaStats(detail, area, metres, everything, { reference: tiny });
+    expect(island.referenceCells).toBe(4);
+    expect(island.value).toBeNull();
   });
 
   it('compares the factors with the city and lists the causes, largest first', () => {
@@ -158,6 +186,43 @@ describe('areaStats', () => {
     expect(stats.valid).toBe(4);
     expect(stats.weak).toBe(true);
     expect(stats.island.value).toBeNull();
+  });
+});
+
+describe('referenceCells', () => {
+  const centres: [number, number][] = [
+    [500, 500],
+    [1500, 500],
+    [2500, 500],
+  ];
+  const cells = areaCells(centres, square(0, 0, 1000));
+
+  it('uses the ring when no reference is drawn', () => {
+    expect(referenceCells(centres, cells, null)).toEqual({ source: 'ring', cells: cells.ring });
+  });
+
+  it('takes the cells inside a drawn reference, never those of the area', () => {
+    expect(referenceCells(centres, cells, square(0, 0, 3000))).toEqual({ source: 'drawn', cells: [1, 2] });
+  });
+});
+
+describe('referenceChecks', () => {
+  const values = { elevation: [450, 452, 600, 610, 620], built: [60, 70, 10, 80, 90] };
+
+  it('flags a reference more than 100 m higher or lower than the area', () => {
+    const checks = referenceChecks(values, [0, 1], [2, 3, 4]);
+    expect(checks.heightGap).toBeCloseTo(610 - 451);
+    expect(checks.heightWarning).toBe(true);
+    expect(referenceChecks(values, [2], [3, 4]).heightWarning).toBe(false);
+  });
+
+  it('flags a reference that is mostly built up', () => {
+    expect(referenceChecks(values, [0], [3, 4]).builtWarning).toBe(true);
+    expect(referenceChecks(values, [0], [2]).builtWarning).toBe(false);
+  });
+
+  it('says nothing without the columns', () => {
+    expect(referenceChecks({}, [0], [1])).toEqual({ heightGap: null, builtUp: null, heightWarning: false, builtWarning: false });
   });
 });
 

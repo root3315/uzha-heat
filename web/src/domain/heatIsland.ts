@@ -1,5 +1,5 @@
 import type { LonLat } from '../data/contract';
-import { pointInGeometry, quantile, type AreaGeometry } from './stats';
+import { centreOf, pointInGeometry, quantile, type AreaGeometry, type IslandStat } from './stats';
 
 /** Which cells lie inside the city outline. Without an outline every cell counts as inside. */
 export function insideMask(lon: readonly number[], lat: readonly number[], outline: AreaGeometry | null): boolean[] {
@@ -7,9 +7,9 @@ export function insideMask(lon: readonly number[], lat: readonly number[], outli
 }
 
 export interface HeatIsland {
-  /** Median surface temperature of the cells inside the city outline, °C. */
+  /** Median (or mean) surface temperature of the cells inside the city outline, °C. */
   inside: number;
-  /** Median of the cells in the ring around it, °C. */
+  /** The same statistic over the cells in the ring around it, °C. */
   outside: number;
   /** inside − outside: positive when the city is hotter than its surroundings. */
   intensity: number;
@@ -22,9 +22,10 @@ const MIN_CELLS = 30;
 
 /**
  * Surface urban heat island intensity: median LST inside the outline minus median LST of the margin around it.
- * Medians, so a few runways or a reservoir do not move it. Null when one side is too small to compare.
+ * Medians by default, so a few runways or a reservoir do not move it; the mean when asked, applied to both sides alike
+ * (app-spec 5). Null when one side is too small to compare.
  */
-export function heatIslandIntensity(lst: readonly number[], inside: readonly boolean[]): HeatIsland | null {
+export function heatIslandIntensity(lst: readonly number[], inside: readonly boolean[], stat: IslandStat = 'median'): HeatIsland | null {
   const within: number[] = [];
   const around: number[] = [];
   lst.forEach((t, i) => {
@@ -32,12 +33,12 @@ export function heatIslandIntensity(lst: readonly number[], inside: readonly boo
     (inside[i] ? within : around).push(t);
   });
   if (within.length < MIN_CELLS || around.length < MIN_CELLS) return null;
-  const insideMedian = quantile(within, 0.5);
-  const outsideMedian = quantile(around, 0.5);
+  const insideCentre = centreOf(within, stat);
+  const outsideCentre = centreOf(around, stat);
   return {
-    inside: insideMedian,
-    outside: outsideMedian,
-    intensity: insideMedian - outsideMedian,
+    inside: insideCentre,
+    outside: outsideCentre,
+    intensity: insideCentre - outsideCentre,
     insideCount: within.length,
     outsideCount: around.length,
   };

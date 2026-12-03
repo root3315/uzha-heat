@@ -25,6 +25,15 @@ export function quantile(values: readonly number[], q: number): number {
   return a + (b - a) * (pos - lo);
 }
 
+/** How a side of the heat island is summed up: the median (the default, robust to a runway or a reservoir) or the mean. */
+export type IslandStat = 'median' | 'mean';
+export const ISLAND_STATS: readonly IslandStat[] = ['median', 'mean'];
+
+/** The median or the mean of the values, the same rule for the city and for its reference; NaN without values. */
+export function centreOf(values: readonly number[], stat: IslandStat): number {
+  return stat === 'mean' ? mean(values) : quantile(values, 0.5);
+}
+
 type Ring = ReadonlyArray<ReadonlyArray<number>>;
 
 /** Polygon or MultiPolygon, from the data contract or from GeoJSON. */
