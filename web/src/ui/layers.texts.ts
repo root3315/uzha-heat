@@ -77,7 +77,7 @@ export const LAYER_TEXTS = texts(
     solved: (cells: string, seconds: string) => `${cells} cells in ${seconds}${NBSP}s`,
     computing: 'Solving the physics for every cell…',
     failed: 'The physics model did not load. Pick the layer again to retry.',
-    noPhysics: 'Not for this city: the physics model explains under 40% of its surface temperature (R² below 0.4), so it is not published.',
+    noPhysics: 'Tashkent only: for other cities the physics model has not been fitted or did not reach R² 0.4 on held-out blocks, so it is not published.',
     opacity: 'Opacity',
     /** After a greyed-out layer in the phone's list. */
     unavailable: 'not for this city',
@@ -157,7 +157,7 @@ export const LAYER_TEXTS = texts(
     solved: (cells, seconds) => `${cells} клеток за ${seconds}${NBSP}с`,
     computing: 'Считаю физику для каждой клетки…',
     failed: 'Физическая модель не загрузилась. Выберите слой ещё раз, чтобы повторить.',
-    noPhysics: 'Не для этого города: физическая модель объясняет меньше 40% его температуры поверхности (R² ниже 0,4), поэтому не опубликована.',
+    noPhysics: 'Только для Ташкента: для других городов физическая модель не подгонялась или не дала R² 0,4 на отложенных блоках, поэтому не опубликована.',
     opacity: 'Непрозрачность',
     unavailable: 'не для этого города',
     readout: {

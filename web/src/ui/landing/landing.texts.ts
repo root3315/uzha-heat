@@ -51,7 +51,8 @@ export const LANDING_TEXTS = texts(
       cityMap: (city: string) => `Map of ${city} ↗`,
     },
     towns: {
-      title: 'Three cities',
+      title: (n: number) => `${n} ${pluralEn(n, ['city', 'cities'])} at 200${NBSP}m`,
+      country: 'Every regional centre of Uzbekistan, day and night →',
       intro: `One method, the${NBSP}same satellites. The small maps respond to${NBSP}hover and${NBSP}touch; a${NBSP}click opens the full map.`,
       weather: 'Summer weather',
     },
@@ -132,7 +133,8 @@ export const LANDING_TEXTS = texts(
       cityMap: (city) => `Карта ${genitive(city)} ↗`,
     },
     towns: {
-      title: 'Три города',
+      title: (n) => `${n} ${pluralRu(n, ['город', 'города', 'городов'])} с картой 200${NBSP}м`,
+      country: 'Все областные центры Узбекистана, день и ночь →',
       intro: `Одна методика, одни и${NBSP}те${NBSP}же спутники. Мини-карты отвечают на${NBSP}наведение и${NBSP}касание, по${NBSP}клику открываются целиком.`,
       weather: 'Погода летом',
     },

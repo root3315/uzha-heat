@@ -27,6 +27,7 @@ import { methodHref, toolHref } from '../routing';
 import { CauseKey } from '../Section';
 import { LANDING_TEXTS } from './landing.texts';
 import { MiniMap } from './MiniMap';
+import { countryHref } from '../routing';
 import { PROBLEM_FACTS } from './problem.texts';
 import { WeatherCompare } from '../Weather';
 
@@ -412,8 +413,13 @@ export function Landing({ cities, model, hunt, onHunt }: LandingProps) {
 
       <section className="towns" id="cities" aria-labelledby="towns-title">
         <div className="towns__head">
-          <h2 id="towns-title">{t.towns.title}</h2>
+          <h2 id="towns-title">{t.towns.title(cities.length)}</h2>
           <p>{t.towns.intro}</p>
+          <p>
+            <Link className="text-link" href={countryHref()}>
+              {t.towns.country}
+            </Link>
+          </p>
         </div>
         <div className="towns__list">
           {cities.map((city) => (
