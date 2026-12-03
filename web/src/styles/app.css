@@ -884,6 +884,114 @@ select {
   cursor: pointer;
 }
 
+/* The layer button and the day and night toggle share a row; the toggle, on, is filled in ink as pills are. */
+.map-layers__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.map-layers .pill[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--paper);
+}
+.map-layers .pill[aria-pressed='true']:hover {
+  background: var(--ink-2);
+}
+/* Day and night side by side: the night map over the right of the bar, under the map's buttons and keys. */
+.swipe__night {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+.swipe__canvas {
+  width: 100%;
+  height: 100%;
+}
+/* A 44 px strip to grab, a hairline to see, and a round grip in the middle; a finger drags it without panning the page. */
+.swipe__bar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  margin-left: -22px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.swipe__bar::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 21px;
+  width: 2px;
+  background: var(--card);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.swipe__grip {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--card);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.swipe__grip svg {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.swipe__bar:focus-visible {
+  outline: none;
+}
+.swipe__bar:focus-visible .swipe__grip {
+  box-shadow: 0 0 0 2px var(--ink);
+}
+/* One key at the foot of each side: the day's on the left, the night's on the right, above the attribution. */
+.swipe-keys {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 48px;
+  z-index: 3;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 10px;
+  pointer-events: none;
+}
+.swipe-key {
+  width: 250px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--card);
+  box-shadow: 0 0 0 1px var(--line);
+}
+@media (max-width: 860px) {
+  .swipe-keys {
+    bottom: 34px;
+    right: 64px;
+  }
+  .swipe-key {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+    padding: 8px 10px;
+  }
+  /* Half the map's width each: every second degree is enough to read the steps by. */
+  .swipe-key .layer-key__steps li:nth-child(odd) .layer-key__tick {
+    visibility: hidden;
+  }
+}
+
 /* On a phone only the layer's key sits on the map, across its foot, clear of the attribution button. */
 @media (max-width: 860px) {
   .map-legend {

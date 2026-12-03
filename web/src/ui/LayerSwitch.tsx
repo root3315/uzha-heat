@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { INK_ALPHA, isInkLayer, isPhysicsLayer, LAYER_SPECS, legendClasses, type MapLayer, type MapOverlay, type MenuGroup } from '../domain/layers';
 import type { Locale } from '../i18n/locale';
 import type { PhysicsSolve } from './cityPhysics';
@@ -23,10 +23,12 @@ interface LayerMenuProps {
   onChange(layer: MapLayer): void;
   /** On a phone a grouped select in the chip row; elsewhere a button on the map that opens the grouped list. */
   compact: boolean;
+  /** On a wide screen, more buttons on the same row as the layer button (the day and night swipe). */
+  beside?: ReactNode;
 }
 
 /** Which quantity the map colours, by group (app-spec 10.2): what the satellites saw, what the model gives, the urban form. */
-export function LayerMenu({ menu, layer, onChange, compact }: LayerMenuProps) {
+export function LayerMenu({ menu, layer, onChange, compact, beside }: LayerMenuProps) {
   const t = LAYER_TEXTS[useLocale()];
   if (menu.flatMap((group) => group.items).length < 2) return null;
   if (compact) {
@@ -48,10 +50,10 @@ export function LayerMenu({ menu, layer, onChange, compact }: LayerMenuProps) {
       </label>
     );
   }
-  return <LayerPopover menu={menu} layer={layer} onChange={onChange} />;
+  return <LayerPopover menu={menu} layer={layer} onChange={onChange} beside={beside} />;
 }
 
-function LayerPopover({ menu, layer, onChange }: Omit<LayerMenuProps, 'compact'>) {
+function LayerPopover({ menu, layer, onChange, beside }: Omit<LayerMenuProps, 'compact'>) {
   const t = LAYER_TEXTS[useLocale()];
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -80,18 +82,21 @@ function LayerPopover({ menu, layer, onChange }: Omit<LayerMenuProps, 'compact'>
 
   return (
     <div ref={rootRef} className="map-layers">
-      <button
-        ref={buttonRef}
-        type="button"
-        className="pill pill--small map-layers__button"
-        aria-expanded={open}
-        aria-controls={listId}
-        onClick={() => setOpen(!open)}
-      >
-        <span className="map-layers__label">{t.menuButton}</span>
-        {t.short[layer]}
-        <Chevron className="map-layers__chevron" />
-      </button>
+      <div className="map-layers__row">
+        <button
+          ref={buttonRef}
+          type="button"
+          className="pill pill--small map-layers__button"
+          aria-expanded={open}
+          aria-controls={listId}
+          onClick={() => setOpen(!open)}
+        >
+          <span className="map-layers__label">{t.menuButton}</span>
+          {t.short[layer]}
+          <Chevron className="map-layers__chevron" />
+        </button>
+        {beside}
+      </div>
       {open && (
         <div id={listId} className="map-layers__list" role="group" aria-label={t.switchLabel}>
           {menu.map((group) => {

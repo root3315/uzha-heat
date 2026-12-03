@@ -93,6 +93,23 @@ describe('Tashkent solved cell by cell', () => {
     }
   });
 
+  it('splits net radiation into absorbed sunlight and net longwave: K* + L* = Rn, in each cell and over the city', () => {
+    for (let cell = 0; cell < seb.cells; cell += 97) {
+      const rn = cells.rn[cell] ?? Number.NaN;
+      if (!Number.isFinite(rn)) {
+        expect(Number.isNaN(cells.kStar[cell])).toBe(true);
+        continue;
+      }
+      expect(Math.abs((cells.kStar[cell] ?? 0) + (cells.lStar[cell] ?? 0) - rn)).toBeLessThan(1e-6);
+    }
+    const all = () => true;
+    const [kStar, lStar, rn] = [cells.kStar, cells.lStar, cells.rn].map((values) => meanWhere(values, all)) as [number, number, number];
+    expect(Math.abs(Math.round(kStar) + Math.round(lStar) - Math.round(rn))).toBeLessThanOrEqual(1);
+    // A summer overpass near noon: the sun is the big gain, the longwave a net loss.
+    expect(kStar).toBeGreaterThan(rn);
+    expect(lStar).toBeLessThan(0);
+  });
+
   it('gives the same cells solved in parts and joined', () => {
     const parts = splitCells(300, 3).map(([from, to]) => solveCells(seb, observed.subarray(from, to), from, to));
     const joined = joinCells(parts, 300);

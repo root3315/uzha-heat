@@ -25,6 +25,9 @@ import { Link } from './Link';
 import { useLocale } from './locale';
 import { MapHint } from './MapHint';
 import { CoverKey, GroundSwitch } from './GroundSwitch';
+import { DayNightSwipe, SwipeKeys } from './DayNightSwipe';
+import { onNightSide, SWIPE_START } from '../domain/swipe';
+import { SWIPE_TEXTS } from './swipe.texts';
 import { useLandCover, useNight, useOverlay, usePhoto } from './mapLayers';
 import { Panel } from './panel/Panel';
 import { PlaceSearch } from './PlaceSearch';
@@ -120,12 +123,29 @@ export function Tool({ model, cities, onCity }: ToolProps) {
     setGround(next);
     if (next === 'cover') setLayer('lst');
   };
+  // Day and night side by side, cut at a bar: where the bar stands, % of the map's width; null while it is off.
+  const [swipe, setSwipe] = useState<number | null>(null);
+  const comparing = swipe !== null && night !== null;
   const chooseLayer = (next: MapLayer) => {
     setLayer(next);
+    setSwipe(null);
     if (next !== 'lst' && ground === 'cover') setGround('map');
   };
-  const overlay = useOverlay(model, layer, night, physicsCells);
-  const { cellUnder, describe } = useReadout(model, layer, { night, physics: physicsCells, labelled: true });
+  // While comparing, the working map is the day; the night is drawn beside it by the swipe.
+  const shownLayer = comparing ? 'lst' : layer;
+  const overlay = useOverlay(model, shownLayer, night, physicsCells);
+  const { cellUnder, describe: describeLayer } = useReadout(model, shownLayer, { night, physics: physicsCells, labelled: true });
+  const { describe: describeNight } = useReadout(model, 'night', { night, labelled: true });
+  const mainMap = useCallback(() => mapRef.current?.map() ?? null, []);
+  // The readout under the pointer says what that side of the bar shows.
+  const describe = useCallback(
+    (point: LonLat) => {
+      const map = comparing ? mainMap() : null;
+      if (!map || swipe === null) return describeLayer(point);
+      return onNightSide(map.project(point).x, map.getContainer().clientWidth, swipe) ? describeNight(point) : describeLayer(point);
+    },
+    [comparing, swipe, mainMap, describeLayer, describeNight],
+  );
   const hasPeople = detail.cells.pop !== undefined;
 
   const profile = useMemo(() => sampleTransect(model.source, transect), [model, transect]);
@@ -311,6 +331,17 @@ export function Tool({ model, cities, onCity }: ToolProps) {
       3D
     </button>
   );
+  const swipeButton = night && (
+    <button
+      type="button"
+      className="pill pill--small"
+      aria-pressed={comparing}
+      title={SWIPE_TEXTS[locale].compare}
+      onClick={() => setSwipe(comparing ? null : SWIPE_START)}
+    >
+      {narrow ? SWIPE_TEXTS[locale].compareShort : SWIPE_TEXTS[locale].compare}
+    </button>
+  );
   // Back to the button that opened it, so a keyboard reader is not left at the top of the page.
   const closeReport = () => {
     setReporting(false);
@@ -430,7 +461,8 @@ export function Tool({ model, cities, onCity }: ToolProps) {
           {narrow && (
             <div className="map-bar" role="toolbar" aria-label={t.mapToolbar}>
               {switcher}
-              <LayerMenu menu={menu} layer={layer} onChange={chooseLayer} compact />
+              <LayerMenu menu={menu} layer={shownLayer} onChange={chooseLayer} compact />
+              {swipeButton}
               <button type="button" className="pill pill--small" aria-pressed={drawing} onClick={toggleDrawing}>
                 {drawing ? t.drawing : t.section}
               </button>
@@ -451,10 +483,12 @@ export function Tool({ model, cities, onCity }: ToolProps) {
           )}
           {!narrow && threeDButton}
           {!narrow && <GroundSwitch ground={shownGround} onChange={chooseGround} hasCover={cover !== null} compact={false} />}
-          {!narrow && <LayerMenu menu={menu} layer={layer} onChange={chooseLayer} compact={false} />}
+          {!narrow && <LayerMenu menu={menu} layer={shownLayer} onChange={chooseLayer} compact={false} beside={swipeButton} />}
+          {comparing && night && <DayNightSwipe getMap={mainMap} model={model} night={night} ground={shownGround} at={swipe} onMove={setSwipe} />}
+          {comparing && night && <SwipeKeys model={model} night={night} hour={detail.energy?.localHour ?? 11} />}
           {/* On a wide screen the keys sit on the map, next to what they explain, and the map never changes size. On a phone
               only the layer's key does: the others go under the section. */}
-          {(layer !== 'lst' || planMarks || (shownGround === 'cover' && cover) || (!narrow && (mode === 'causes' || people))) && (
+          {!comparing && (layer !== 'lst' || planMarks || (shownGround === 'cover' && cover) || (!narrow && (mode === 'causes' || people))) && (
             <div className="map-legend">
               <MarksKey plan={planMarks?.length ?? 0} words={t.marksKey} />
               {layer !== 'lst' && (

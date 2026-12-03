@@ -12,7 +12,7 @@ import { quantile } from './stats';
  * What the map can colour (app-spec 10.2): the satellite's surface temperature by day and night; the physics model's
  * outputs; the older energy split for cities without the physics; the urban form the physics stands on.
  */
-export const MAP_LAYERS = ['lst', 'night', 'tModel', 'gap', 'rn', 'sensible', 'latent', 'storage', 'qf', 'h', 'le', 'g', 'svf', 'hw', 'albedo'] as const;
+export const MAP_LAYERS = ['lst', 'night', 'tModel', 'gap', 'rn', 'kStar', 'lStar', 'sensible', 'latent', 'storage', 'qf', 'h', 'le', 'g', 'svf', 'hw', 'albedo'] as const;
 export type MapLayer = (typeof MAP_LAYERS)[number];
 /** The older energy split from the city file (`cells.energy`). */
 export type FluxLayer = 'h' | 'le' | 'g';
@@ -54,6 +54,8 @@ export const LAYER_SPECS: Readonly<Record<MapLayer, LayerSpec>> = {
   tModel: physics('model', 'modelled', 'celsius', 'tModel'),
   gap: physics('model', 'modelled', 'kelvin', 'gap', 'diverging'),
   rn: physics('model', 'modelled', 'watts', 'rn'),
+  kStar: physics('model', 'modelled', 'watts', 'kStar'),
+  lStar: physics('model', 'modelled', 'watts', 'lStar'),
   sensible: physics('model', 'modelled', 'watts', 'h'),
   latent: physics('model', 'modelled', 'watts', 'le', 'reversed'),
   storage: physics('model', 'modelled', 'watts', 'dqs'),

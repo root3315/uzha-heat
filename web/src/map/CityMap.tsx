@@ -57,6 +57,8 @@ export interface CityMapHandle {
   flyTo(point: LonLat): void;
   /** Places the basemap names in the tiles it has loaded, for the search. */
   places(): NamedPoint[];
+  /** The MapLibre map itself, for a view that follows it (the day and night swipe); null before it is made. */
+  map(): MapLibreMap | null;
 }
 
 export interface MapMark {
@@ -284,6 +286,9 @@ export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(
     },
     places() {
       return mapRef.current ? namedPoints(mapRef.current, locale) : [];
+    },
+    map() {
+      return mapRef.current;
     },
   }));
 
