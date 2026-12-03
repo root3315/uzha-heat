@@ -32,6 +32,7 @@ Per city, from the published files in `web/public/data/` (made by `python -m pip
 | Bukhara | 0.69 | 1.4 | — | +1.9 / +2.6 | 30 |
 | Namangan | 0.85 | 1.1 | — | +4.2 / +2.9 | 27 |
 | Andijan | 0.89 | 1.0 | — | +4.8 / +2.8 | 13 |
+| Fergana | 0.84 | 1.2 | — | +0.8 / +1.9 | 21 |
 
 Model: XGBoost per city, 5 folds of held-out 2 km blocks. Physics: energy balance alone, out of fold, published only where R² inside the city reaches 0.4. Heat island: country view, median of urban MODIS pixels minus a rural ring 2–10 km out, about 10:30 and 01:30; the country view holds 20 cities.
 <!-- results-table:end -->
