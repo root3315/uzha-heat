@@ -3,7 +3,6 @@ import type { CitySummary } from '../data/contract';
 import { sourcesLine } from '../domain/answers';
 import type { CityModel } from '../domain/cityModel';
 import { cityName, periodText } from '../domain/dataTexts';
-import { cellsToCsv, cellsToGeoJson } from '../domain/exportCells';
 import { drawableLayers, isPhysicsLayer, layerMenu, topDrawing, type MapLayer } from '../domain/layers';
 import { refinePlace, type PickedPlace } from '../domain/pickedPlace';
 import { PRECISION } from '../domain/placeName';
@@ -16,7 +15,11 @@ import { readTokens } from '../map/tokens';
 import { Report } from '../report/Report';
 import { CitySwitcher } from './CitySwitcher';
 import { downloadBlob, downloadText } from './download';
-import { prefersReducedMotion, useHeldWhile, useViewport } from './hooks';
+import { exportCells } from './exportInWorker';
+import type { ExportFormat } from './export.worker';
+import { prefersReducedMotion, useHeldWhile, useViewport, whenIdle } from './hooks';
+import { cityRanges } from '../domain/whatIf';
+import { exposureOf } from './Exposure';
 import {
   readSharedAnalysis,
   readSharedArea,
@@ -494,10 +497,18 @@ export function Tool({ model, cities, onCity }: ToolProps) {
   };
   const toggleMode = () => setMode((current) => (current === 'causes' ? 'temperature' : 'causes'));
 
-  const exportAs = (format: 'csv' | 'geojson') => {
+  // The file is built off the page; meanwhile its button says it is busy rather than the page freezing.
+  const [exporting, setExporting] = useState<ExportFormat | null>(null);
+  const exportAs = async (format: ExportFormat) => {
     const name = `uzha-${detail.city.id}-cells`;
-    if (format === 'csv') downloadText(`${name}.csv`, cellsToCsv(detail, model.inside), 'text/csv;charset=utf-8');
-    else downloadText(`${name}.geojson`, cellsToGeoJson(detail, model.inside), 'application/geo+json');
+    setExporting(format);
+    try {
+      const text = await exportCells(detail, model.inside, format);
+      if (format === 'csv') downloadText(`${name}.csv`, text, 'text/csv;charset=utf-8');
+      else downloadText(`${name}.geojson`, text, 'application/geo+json');
+    } finally {
+      setExporting(null);
+    }
   };
   // The map as the reader sees it, with a caption strip naming the city, the layer, its period and source.
   const [mapImage, setMapImage] = useState<'saving' | 'failed' | null>(null);
@@ -635,10 +646,10 @@ export function Tool({ model, cities, onCity }: ToolProps) {
       <p className="panel__export">
         <span>{t.exportAll(cityName(detail.city, locale))}</span>
         <span className="panel__export-buttons">
-          <button type="button" className="pill pill--small" onClick={() => exportAs('csv')}>
+          <button type="button" className="pill pill--small" aria-busy={exporting === 'csv'} disabled={exporting !== null} onClick={() => void exportAs('csv')}>
             CSV
           </button>
-          <button type="button" className="pill pill--small" onClick={() => exportAs('geojson')}>
+          <button type="button" className="pill pill--small" aria-busy={exporting === 'geojson'} disabled={exporting !== null} onClick={() => void exportAs('geojson')}>
             GeoJSON
           </button>
         </span>

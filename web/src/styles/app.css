@@ -153,6 +153,20 @@ select {
   cursor: default;
   transform: none;
 }
+.pill[aria-busy='true'] {
+  cursor: progress;
+  animation: pill-busy 0.9s var(--ease-out) infinite alternate;
+}
+@keyframes pill-busy {
+  to {
+    opacity: 0.45;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pill[aria-busy='true'] {
+    animation: none;
+  }
+}
 
 .text-link {
   color: inherit;
