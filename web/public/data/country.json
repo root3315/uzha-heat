@@ -1,0 +1,608 @@
+{
+ "format": "uzha-country-1",
+ "product": "MODIS MOD11A2/MYD11A2 v061",
+ "period": "June–August 2023–2025",
+ "method": "Land surface temperature is the per-pixel median of MODIS 8-day 1 km composites (MOD11A2 Terra by day, ~10:30; MYD11A2 Aqua by night, ~01:30) over June–August 2023–2025, using pixels of good quality or of other quality with an LST error of at most 2 K, and only pixels with at least 5 such composites. Urban pixels are 1 km MODIS pixels whose centre lies inside the city's administrative boundary (OpenStreetMap) and whose ESA WorldCover 2021 built-up share is at least 0.3. The rural reference is a ring 2–10 km from the urban edge (distance to the nearest urban pixel centre less half a pixel) of pixels with a built-up share below 0.05, an open-water share of at most 0.05 and a Copernicus DEM elevation within ±100 m of the urban median, so that both sides lie at a similar height. The surface heat island is the median urban LST minus the median ring LST, by day and by night separately; a side with fewer than 5 valid pixels gives no value.",
+ "methodRu": "Температура поверхности — медиана по пикселю 8-дневных композитов MODIS 1 км (MOD11A2 Terra днём, ~10:30; MYD11A2 Aqua ночью, ~01:30) за июнь–август 2023–2025 гг.; берутся пиксели хорошего качества или «другого» качества с ошибкой LST не более 2 K и только те, где таких композитов не меньше 5. Городские пиксели — пиксели MODIS 1 км, центр которых лежит внутри административной границы города (OpenStreetMap), а доля застройки по ESA WorldCover 2021 не меньше 0.3. Загородный эталон — кольцо 2–10 км от края застройки (расстояние до центра ближайшего городского пикселя минус полпикселя) из пикселей с долей застройки меньше 0.05, долей открытой воды не больше 0.05 и высотой по Copernicus DEM в пределах ±100 м от медианы городских пикселей, чтобы обе стороны лежали на схожей высоте. Остров тепла — медиана LST города минус медиана LST кольца, отдельно днём и ночью; если на одной из сторон меньше 5 пикселей с данными, значения нет.",
+ "border": "geoBoundaries gbOpen UZB ADM0 (simplified; OpenStreetMap data, ODbL), pipeline/boundaries/uzbekistan.geojson",
+ "images": {
+  "day": {
+   "url": "country-day.png",
+   "bounds": [
+    55.99,
+    37.17,
+    73.14,
+    45.6
+   ],
+   "breaks": [
+    38.0,
+    44.0,
+    46.5,
+    47.5,
+    48.5,
+    50.0
+   ],
+   "overpassLocal": "10:30"
+  },
+  "night": {
+   "url": "country-night.png",
+   "bounds": [
+    55.99,
+    37.17,
+    73.14,
+    45.6
+   ],
+   "breaks": [
+    16.0,
+    17.0,
+    18.0,
+    19.0,
+    20.0,
+    21.0
+   ],
+   "overpassLocal": "01:30"
+  }
+ },
+ "cities": [
+  {
+   "id": "tashkent",
+   "name": "Ташкент",
+   "nameEn": "Tashkent",
+   "region": "г. Ташкент",
+   "regionEn": "Tashkent City",
+   "center": [
+    69.2797,
+    41.3111
+   ],
+   "regionalCentre": true,
+   "day": {
+    "suhi": 3.72,
+    "urban": 40.8,
+    "ring": 37.1,
+    "urbanPixels": 503,
+    "ringPixels": 341
+   },
+   "night": {
+    "suhi": 3.86,
+    "urban": 21.1,
+    "ring": 17.3,
+    "urbanPixels": 503,
+    "ringPixels": 341
+   },
+   "reason": null,
+   "detail": true
+  },
+  {
+   "id": "nurafshon",
+   "name": "Нурафшон",
+   "nameEn": "Nurafshon",
+   "region": "Ташкентская область",
+   "regionEn": "Tashkent Region",
+   "center": [
+    69.3578,
+    41.0429
+   ],
+   "regionalCentre": true,
+   "day": {
+    "suhi": 1.06,
+    "urban": 38.3,
+    "ring": 37.2,
+    "urbanPixels": 23,
+    "ringPixels": 293
+   },
+   "night": {
+    "suhi": 0.84,
+    "urban": 18.3,
+    "ring": 17.5,
+    "urbanPixels": 23,
+    "ringPixels": 293
+   },
+   "reason": null,
+   "detail": false
+  },
+  {
+   "id": "nukus",
+   "name": "Нукус",
+   "nameEn": "Nukus",
+   "region": "Республика Каракалпакстан",
+   "regionEn": "Republic of Karakalpakstan",
+   "center": [
+    59.6177,
+    42.46
+   ],
+   "regionalCentre": true,
+   "day": {
+    "suhi": 1.85,
+    "urban": 40.2,
+    "ring": 38.3,
+    "urbanPixels": 98,
+    "ringPixels": 566
+   },
+   "night": {
+    "suhi": 1.73,
+    "urban": 19.5,
+    "ring": 17.7,
+    "urbanPixels": 98,
+    "ringPixels": 566
+   },
+   "reason": null,
+   "detail": false
+  },
+  {
+   "id": "urgench",
+   "name": "Ургенч",
+   "nameEn": "Urgench",
+   "region": "Хорезмская область",
+   "regionEn": "Khorezm Region",
+   "center": [
+    60.6313,
+    41.5518
+   ],
+   "regionalCentre": true,
+   "day": {
+    "suhi": 6.88,
+    "urban": 39.9,
+    "ring": 33.0,
+    "urbanPixels": 38,
+    "ringPixels": 297
+   },
+   "night": {
+    "suhi": 2.72,
+    "urban": 21.2,
+    "ring": 18.5,
+    "urbanPixels": 38,
+    "ringPixels": 297
+   },
+   "reason": null,
+   "detail": false
+  },
+  {
+   "id": "bukhara",
+   "name": "Бухара",
+   "nameEn": "Bukhara",
+   "region": "Бухарская область",
+   "regionEn": "Bukhara Region",
+   "center": [
+    64.4286,
+    39.7747
+   ],
+   "regionalCentre": true,
+   "day": {
+    "suhi": 1.91,
+    "urban": 39.7,
+    "ring": 37.8,
+    "urbanPixels": 88,
+    "ringPixels": 372
+   },
+   "night": {
+    "suhi": 2.61,
+    "urban": 21.2,
+    "ring": 18.5,
+    "urbanPixels": 88,
+    "ringPixels": 372
+   },
+   "reason": null,
+   "detail": true
+  },
+  {
+   "id": "navoiy",
+   "name": "Навои",
+   "nameEn": "Navoiy",
+   "region": "Навоийская область",
+   "regionEn": "Navoiy Region",
+   "center": [
+    65.3734,
+    40.1035
+   ],
+   "regionalCentre": true,
+   "day": {
+    "suhi": -5.12,
+    "urban": 42.5,
+    "ring": 47.6,
+    "urbanPixels": 44,
+    "ringPixels": 212
+   },
+   "night": {
+    "suhi": 2.1,
+    "urban": 21.1,
+    "ring": 19.0,
+    "urbanPixels": 44,
+    "ringPixels": 212
+   },
+   "reason": null,
+   "detail": false
+  },
+  {
+   "id": "samarkand",
+   "name": "Самарканд",
+   "nameEn": "Samarkand",
+   "region": "Самаркандская область",
+   "regionEn": "Samarkand Region",
+   "center": [
+    66.975,
+    39.6542
+   ],
+   "regionalCentre": true,
+   "day": {
+    "suhi": 3.33,
+    "urban": 40.3,
+    "ring": 37.0,
+    "urbanPixels": 112,
+    "ringPixels": 239
+   },
+   "night": {
+    "suhi": 2.94,
+    "urban": 19.8,
+    "ring": 16.8,
+    "urbanPixels": 112,
+    "ringPixels": 239
+   },
+   "reason": null,
+   "detail": true
+  },
+  {
+   "id": "qarshi",
+   "name": "Карши",
+   "nameEn": "Qarshi",
+   "region": "Кашкадарьинская область",
+   "regionEn": "Kashkadarya Region",
+   "center": [
+    65.8005,
+    38.8406
+   ],
+   "regionalCentre": true,
+   "day": {
+    "suhi": 2.12,
+    "urban": 41.2,
+    "ring": 39.1,
+    "urbanPixels": 82,
+    "ringPixels": 403
+   },
+   "night": {
+    "suhi": 3.72,
+    "urban": 21.7,
+    "ring": 18.0,
+    "urbanPixels": 82,
+    "ringPixels": 403
+   },
+   "reason": null,
+   "detail": false
+  },
+  {
+   "id": "termez",
+   "name": "Термез",
+   "nameEn": "Termez",
+   "region": "Сурхандарьинская область",
+   "regionEn": "Surxondaryo Region",
+   "center": [
+    67.2832,
+    37.2442
+   ],
+   "regionalCentre": true,
+   "day": {
+    "suhi": -8.53,
+    "urban": 39.7,
+    "ring": 48.3,
+    "urbanPixels": 35,
+    "ringPixels": 332
+   },
+   "night": {
+    "suhi": 0.59,
+    "urban": 22.7,
+    "ring": 22.1,
+    "urbanPixels": 35,
+    "ringPixels": 332
+   },
+   "reason": null,
+   "detail": false
+  },
+  {
+   "id": "jizzakh",
+   "name": "Джизак",
+   "nameEn": "Jizzakh",
+   "region": "Джизакская область",
+   "regionEn": "Jizzakh Region",
+   "center": [
+    67.8234,
+    40.1332
+   ],
+   "regionalCentre": true,
+   "day": {
+    "suhi": 1.53,
+    "urban": 41.2,
+    "ring": 39.7,
+    "urbanPixels": 59,
+    "ringPixels": 333
+   },
+   "night": {
+    "suhi": 4.34,
+    "urban": 21.6,
+    "ring": 17.3,
+    "urbanPixels": 59,
+    "ringPixels": 333
+   },
+   "reason": null,
+   "detail": false
+  },
+  {
+   "id": "guliston",
+   "name": "Гулистан",
+   "nameEn": "Guliston",
+   "region": "Сырдарьинская область",
+   "regionEn": "Sirdaryo Region",
+   "center": [
+    68.7759,
+    40.496
+   ],
+   "regionalCentre": true,
+   "day": {
+    "suhi": 1.81,
+    "urban": 38.8,
+    "ring": 36.9,
+    "urbanPixels": 29,
+    "ringPixels": 357
+   },
+   "night": {
+    "suhi": 2.16,
+    "urban": 20.7,
+    "ring": 18.6,
+    "urbanPixels": 29,
+    "ringPixels": 357
+   },
+   "reason": null,
+   "detail": false
+  },
+  {
+   "id": "namangan",
+   "name": "Наманган",
+   "nameEn": "Namangan",
+   "region": "Наманганская область",
+   "regionEn": "Namangan Region",
+   "center": [
+    71.6726,
+    40.9996
+   ],
+   "regionalCentre": true,
+   "day": {
+    "suhi": 4.22,
+    "urban": 39.6,
+    "ring": 35.4,
+    "urbanPixels": 157,
+    "ringPixels": 171
+   },
+   "night": {
+    "suhi": 2.86,
+    "urban": 21.4,
+    "ring": 18.5,
+    "urbanPixels": 157,
+    "ringPixels": 171
+   },
+   "reason": null,
+   "detail": false
+  },
+  {
+   "id": "andijan",
+   "name": "Андижан",
+   "nameEn": "Andijan",
+   "region": "Андижанская область",
+   "regionEn": "Andijan Region",
+   "center": [
+    72.3507,
+    40.7833
+   ],
+   "regionalCentre": true,
+   "day": {
+    "suhi": 4.79,
+    "urban": 39.6,
+    "ring": 34.8,
+    "urbanPixels": 67,
+    "ringPixels": 132
+   },
+   "night": {
+    "suhi": 2.76,
+    "urban": 21.6,
+    "ring": 18.9,
+    "urbanPixels": 67,
+    "ringPixels": 132
+   },
+   "reason": null,
+   "detail": false
+  },
+  {
+   "id": "fergana",
+   "name": "Фергана",
+   "nameEn": "Fergana",
+   "region": "Ферганская область",
+   "regionEn": "Fergana Region",
+   "center": [
+    71.7913,
+    40.3765
+   ],
+   "regionalCentre": true,
+   "day": {
+    "suhi": 0.8,
+    "urban": 38.4,
+    "ring": 37.6,
+    "urbanPixels": 106,
+    "ringPixels": 169
+   },
+   "night": {
+    "suhi": 1.92,
+    "urban": 21.7,
+    "ring": 19.8,
+    "urbanPixels": 106,
+    "ringPixels": 169
+   },
+   "reason": null,
+   "detail": false
+  },
+  {
+   "id": "kokand",
+   "name": "Коканд",
+   "nameEn": "Kokand",
+   "region": "Ферганская область",
+   "regionEn": "Fergana Region",
+   "center": [
+    70.9401,
+    40.5332
+   ],
+   "regionalCentre": false,
+   "day": {
+    "suhi": 2.14,
+    "urban": 37.8,
+    "ring": 35.7,
+    "urbanPixels": 69,
+    "ringPixels": 163
+   },
+   "night": {
+    "suhi": 2.4,
+    "urban": 21.9,
+    "ring": 19.5,
+    "urbanPixels": 69,
+    "ringPixels": 163
+   },
+   "reason": null,
+   "detail": false
+  },
+  {
+   "id": "margilan",
+   "name": "Маргилан",
+   "nameEn": "Margilan",
+   "region": "Ферганская область",
+   "regionEn": "Fergana Region",
+   "center": [
+    71.7195,
+    40.4695
+   ],
+   "regionalCentre": false,
+   "day": {
+    "suhi": 3.5,
+    "urban": 38.7,
+    "ring": 35.2,
+    "urbanPixels": 44,
+    "ringPixels": 148
+   },
+   "night": {
+    "suhi": 2.72,
+    "urban": 22.1,
+    "ring": 19.4,
+    "urbanPixels": 44,
+    "ringPixels": 148
+   },
+   "reason": null,
+   "detail": false
+  },
+  {
+   "id": "chirchiq",
+   "name": "Чирчик",
+   "nameEn": "Chirchiq",
+   "region": "Ташкентская область",
+   "regionEn": "Tashkent Region",
+   "center": [
+    69.5812,
+    41.4726
+   ],
+   "regionalCentre": false,
+   "day": {
+    "suhi": 0.32,
+    "urban": 38.5,
+    "ring": 38.2,
+    "urbanPixels": 38,
+    "ringPixels": 224
+   },
+   "night": {
+    "suhi": 2.06,
+    "urban": 20.7,
+    "ring": 18.6,
+    "urbanPixels": 38,
+    "ringPixels": 224
+   },
+   "reason": null,
+   "detail": false
+  },
+  {
+   "id": "angren",
+   "name": "Ангрен",
+   "nameEn": "Angren",
+   "region": "Ташкентская область",
+   "regionEn": "Tashkent Region",
+   "center": [
+    70.0979,
+    41.0183
+   ],
+   "regionalCentre": false,
+   "day": {
+    "suhi": -3.77,
+    "urban": 38.1,
+    "ring": 41.8,
+    "urbanPixels": 70,
+    "ringPixels": 52
+   },
+   "night": {
+    "suhi": 0.46,
+    "urban": 18.1,
+    "ring": 17.7,
+    "urbanPixels": 70,
+    "ringPixels": 52
+   },
+   "reason": null,
+   "detail": false
+  },
+  {
+   "id": "olmaliq",
+   "name": "Алмалык",
+   "nameEn": "Olmaliq",
+   "region": "Ташкентская область",
+   "regionEn": "Tashkent Region",
+   "center": [
+    69.6072,
+    40.8457
+   ],
+   "regionalCentre": false,
+   "day": {
+    "suhi": 0.53,
+    "urban": 40.7,
+    "ring": 40.1,
+    "urbanPixels": 39,
+    "ringPixels": 201
+   },
+   "night": {
+    "suhi": 1.72,
+    "urban": 21.0,
+    "ring": 19.3,
+    "urbanPixels": 39,
+    "ringPixels": 201
+   },
+   "reason": null,
+   "detail": false
+  },
+  {
+   "id": "shahrisabz",
+   "name": "Шахрисабз",
+   "nameEn": "Shahrisabz",
+   "region": "Кашкадарьинская область",
+   "regionEn": "Kashkadarya Region",
+   "center": [
+    66.8279,
+    39.0526
+   ],
+   "regionalCentre": false,
+   "day": {
+    "suhi": 1.97,
+    "urban": 40.2,
+    "ring": 38.2,
+    "urbanPixels": 47,
+    "ringPixels": 214
+   },
+   "night": {
+    "suhi": 2.64,
+    "urban": 20.0,
+    "ring": 17.4,
+    "urbanPixels": 47,
+    "ringPixels": 214
+   },
+   "reason": null,
+   "detail": false
+  }
+ ]
+}

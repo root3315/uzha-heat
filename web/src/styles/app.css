@@ -2535,3 +2535,228 @@ summary.rest__summary:hover,
   margin-top: 4px;
   white-space: nowrap;
 }
+
+/* ---------- Country: every regional centre on one map ---------- */
+.country {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--panel-w);
+  gap: 14px;
+  height: 100vh;
+  height: 100dvh;
+  padding: var(--bar-h) var(--pad) 14px;
+}
+.country__map {
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--paper-2);
+}
+.country__canvas {
+  width: 100%;
+  height: 100%;
+}
+.country__parts {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 4;
+  display: flex;
+  gap: 6px;
+}
+.country__parts .pill {
+  background: var(--card);
+}
+.country__parts .pill[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--card);
+}
+.country__time {
+  opacity: 0.7;
+  font-size: 0.85em;
+}
+.country__map .map-legend {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  z-index: 4;
+  max-width: 320px;
+}
+.country__legend {
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--card);
+}
+.country__panel {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 24px 22px;
+  border-radius: var(--radius);
+  background: var(--card);
+}
+.country__title {
+  font: 800 1.7rem/1.02 var(--font-display);
+  font-stretch: 80%;
+  text-wrap: balance;
+}
+.country__lead {
+  margin-top: 10px;
+  color: var(--ink-2);
+  font-size: 0.9rem;
+  text-wrap: pretty;
+}
+.country__summary {
+  margin: 14px 0 22px;
+  font-weight: 600;
+  text-wrap: pretty;
+}
+.country__rows {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  margin: 10px 0 0;
+}
+.country-row {
+  padding: 10px 8px;
+  border-radius: 12px;
+  transition: background-color var(--fast) var(--ease-out);
+}
+.country-row.is-active {
+  background: var(--paper-2);
+}
+.country-row__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+.country-row__name {
+  font: 700 1.02rem/1.1 var(--font-display);
+  font-stretch: 88%;
+}
+.country-row__region {
+  display: block;
+  margin-top: 2px;
+  color: var(--ink-2);
+  font: 400 0.68rem/1.3 var(--font-body);
+  font-stretch: 100%;
+}
+.country-row__head .num {
+  font: 800 1.15rem/1 var(--font-display);
+  white-space: nowrap;
+}
+.country-row__bar {
+  display: block;
+  margin: 6px 0 4px;
+  overflow: visible;
+}
+.country-row__fill {
+  stroke: var(--ink);
+  stroke-opacity: 0.4;
+  stroke-width: 0.75;
+}
+.country-row__foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  color: var(--ink-2);
+  font: 400 0.68rem/1.4 var(--font-mono);
+}
+.country-row__foot .status {
+  margin-left: 6px;
+}
+.country-row__muted {
+  white-space: nowrap;
+  opacity: 0.7;
+}
+.country-row__foot .text-link {
+  white-space: nowrap;
+  color: var(--ink);
+}
+/* A city on the map: a dot in its heat-island colour and a label card. */
+.country-mark {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.country-mark__dot {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 1.5px solid var(--ink);
+  border-radius: 50%;
+  background: var(--mark);
+}
+.country-mark__label {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--card) 88%, transparent);
+  color: var(--ink);
+  font: 500 0.7rem/1.1 var(--font-body);
+  white-space: nowrap;
+  box-shadow: 0 0 0 1px var(--line);
+}
+.country-mark__value {
+  font: 600 0.68rem/1 var(--font-mono);
+}
+.country-mark.is-minor .country-mark__dot {
+  width: 10px;
+  height: 10px;
+}
+.country-mark.is-minor .country-mark__label {
+  display: none;
+}
+.country-mark.is-minor:hover .country-mark__label,
+.country-mark.is-minor.is-active .country-mark__label,
+.country-mark.is-minor:focus-visible .country-mark__label {
+  display: inline-flex;
+}
+.country-mark.is-active .country-mark__label,
+.country-mark:hover .country-mark__label {
+  background: var(--ink);
+  color: var(--card);
+}
+.country-mark.is-active {
+  z-index: 2;
+}
+.country-mark:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+  border-radius: 999px;
+}
+@media (max-width: 860px) {
+  .country {
+    grid-template-columns: 1fr;
+    grid-template-rows: 55svh auto;
+    height: auto;
+  }
+  .country__panel {
+    overflow: visible;
+  }
+  .country-mark__label {
+    display: none;
+  }
+  .country-mark.is-active .country-mark__label {
+    display: inline-flex;
+  }
+}
+.country-mark.is-crowded .country-mark__label {
+  display: none;
+}
+.country-mark.is-crowded:hover .country-mark__label,
+.country-mark.is-crowded.is-active .country-mark__label,
+.country-mark.is-crowded:focus-visible .country-mark__label {
+  display: inline-flex;
+}
+.country__panel > .factors__title {
+  margin-top: 22px;
+}

@@ -13,6 +13,9 @@ interface BarProps {
   /** The about page, and whether it is the one open. */
   about: string;
   onAbout: boolean;
+  /** The whole country's view, and whether it is the one open. */
+  country: string;
+  onCountry: boolean;
 }
 
 const SECTIONS = ['problem', 'why', 'cities', 'method'] as const;
@@ -31,7 +34,7 @@ function LanguageSwitch() {
 }
 
 /** Fixed bar: the name, the landing's sections and the about page (a scrollable row of chips on a phone), the language and the way to the map. */
-export function Bar({ home, tool, onLanding, about, onAbout }: BarProps) {
+export function Bar({ home, tool, onLanding, about, onAbout, country, onCountry }: BarProps) {
   const t = BAR_TEXTS[useLocale()];
   const jump = (id: string) => (event: MouseEvent<HTMLAnchorElement>) => {
     event.preventDefault();
@@ -61,6 +64,9 @@ export function Bar({ home, tool, onLanding, about, onAbout }: BarProps) {
             </Link>
           ),
         )}
+        <Link href={country} aria-current={onCountry ? 'page' : undefined}>
+          {t.country}
+        </Link>
         <Link href={about} aria-current={onAbout ? 'page' : undefined}>
           {t.about}
         </Link>
