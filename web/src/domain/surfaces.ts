@@ -162,9 +162,9 @@ export function surfaceWhatIf(cell: SurfaceCell, settings: SurfaceSettings, base
     delta: after.tCell - base.tCell,
     treated: treatedShare > 0 ? weighted / treatedShare : null,
     treatedShare,
-    converged: closed(base, cell.inputs) && closed(after, changed),
+    converged: cellClosed(base, cell.inputs) && cellClosed(after, changed),
   };
 }
 
 /** Every tile the cell has closed its balance (absent tiles do not count in the cell temperature). */
-const closed = (state: CellState, inputs: CellInputs): boolean => state.converged.every((ok, k) => ok || !((inputs.fraction[k] ?? 0) > 0));
+export const cellClosed = (state: CellState, inputs: CellInputs): boolean => state.converged.every((ok, k) => ok || !((inputs.fraction[k] ?? 0) > 0));

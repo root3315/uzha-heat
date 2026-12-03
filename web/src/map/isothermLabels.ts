@@ -18,7 +18,7 @@ export interface PlacedLabel {
 }
 
 /** Screen positions for the anchors in view: upright, along the line, never crowded. `unit` follows each number. */
-export function placeLabels(map: MapLibreMap, anchors: readonly LabelAnchor[], unit = '°'): PlacedLabel[] {
+export function placeLabels(map: MapLibreMap, anchors: readonly LabelAnchor[], unit = '°', digits = 0): PlacedLabel[] {
   const { clientWidth: w, clientHeight: h } = map.getContainer();
   const placed: PlacedLabel[] = [];
   for (const anchor of anchors) {
@@ -29,7 +29,7 @@ export function placeLabels(map: MapLibreMap, anchors: readonly LabelAnchor[], u
     let angle = (Math.atan2(toward.y - at.y, toward.x - at.x) * 180) / Math.PI;
     if (angle > 90) angle -= 180;
     if (angle < -90) angle += 180;
-    placed.push({ x: at.x, y: at.y, angle, text: `${formatNumber(anchor.t, 0)}${unit}`, major: anchor.major });
+    placed.push({ x: at.x, y: at.y, angle, text: `${formatNumber(anchor.t, digits)}${unit}`, major: anchor.major });
   }
   return placed;
 }
@@ -43,6 +43,7 @@ const majorFirst = (anchors: readonly LabelAnchor[]): LabelAnchor[] => [...ancho
 export class IsothermLabelLayer {
   private anchors: LabelAnchor[];
   private unit = '°';
+  private digits = 0;
 
   constructor(
     private readonly map: MapLibreMap,
@@ -52,15 +53,16 @@ export class IsothermLabelLayer {
     this.anchors = majorFirst(anchors);
   }
 
-  /** Label other lines from now on: another layer's, with its own unit after the number. */
-  show(anchors: readonly LabelAnchor[], unit: string): void {
+  /** Label other lines from now on: another layer's, with its own unit after the number and its own decimals. */
+  show(anchors: readonly LabelAnchor[], unit: string, digits = 0): void {
     this.anchors = majorFirst(anchors);
     this.unit = unit;
+    this.digits = digits;
     this.update();
   }
 
   update(): void {
-    const labels = placeLabels(this.map, this.anchors, this.unit);
+    const labels = placeLabels(this.map, this.anchors, this.unit, this.digits);
     const nodes = this.svg.children;
     labels.forEach((label, i) => {
       let node = nodes[i] as SVGTextElement | undefined;

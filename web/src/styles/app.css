@@ -705,30 +705,100 @@ select {
 .map-legend .layer-key + .cause-key + .people-key {
   margin-top: 10px;
 }
-/* What the map colours: a row of pills on the map, top-left on a wide screen, in the toolbar's dress. */
+/* What the map colours: one pill on the map, top-left on a wide screen, that opens the layers by group. */
 .map-layers {
   position: absolute;
   top: 10px;
   left: 10px;
   z-index: 4;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
   max-width: calc(100% - 80px);
 }
 .map-layers .pill {
   background: var(--card);
   box-shadow: 0 0 0 1px var(--line);
-  padding: 0 12px;
+  padding: 0 14px;
 }
-.map-layers .pill:hover {
+.map-layers .pill:hover,
+.map-layers .pill[aria-expanded='true'] {
   background: var(--paper-2);
 }
-.map-layers .pill[aria-pressed='true'] {
-  background: var(--ink);
-  color: var(--paper);
+.map-layers__label {
+  color: var(--ink-2);
+  font: 400 0.66rem/1 var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
 }
-/* The first-time hint steps down below the layer pills. */
+.map-layers__chevron {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.4;
+  transition: transform var(--fast) var(--ease-out);
+}
+.map-layers .pill[aria-expanded='true'] .map-layers__chevron {
+  transform: rotate(180deg);
+}
+.map-layers__list {
+  display: grid;
+  gap: 12px;
+  width: 300px;
+  max-height: min(70vh, 560px);
+  overflow: auto;
+  margin-top: 6px;
+  padding: 12px 14px 14px;
+  border-radius: 14px;
+  background: var(--card);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.map-layers__group {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.map-layers__heading {
+  margin-bottom: 2px;
+  padding: 0;
+  color: var(--ink-2);
+  font: 400 0.66rem/1.4 var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.map-layers__item {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  font: 400 0.84rem/1.25 var(--font-body);
+  cursor: pointer;
+}
+.map-layers__item input {
+  margin: 0;
+  accent-color: var(--ink);
+}
+.map-layers__item:has(input:checked) .map-layers__name {
+  font-weight: 600;
+}
+.map-layers__item input:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.map-layers__item.is-blocked {
+  color: var(--ink-2);
+  cursor: default;
+}
+.map-layers__item.is-blocked .status {
+  border-color: var(--line);
+  background: transparent;
+  color: var(--ink-2);
+}
+.map-layers__reason {
+  margin-top: 4px;
+  color: var(--ink-2);
+  font: 400 0.66rem/1.5 var(--font-mono);
+}
+/* The first-time hint steps down below the layer button. */
 .map:has(.map-layers) .map-hint {
   top: 62px;
 }
@@ -773,6 +843,35 @@ select {
   color: var(--ink-2);
   font: 400 0.66rem/1.5 var(--font-mono);
 }
+.layer-key__title .status {
+  margin-left: auto;
+}
+.layer-key__state {
+  margin-top: 8px;
+  font: 400 0.78rem/1.4 var(--font-body);
+}
+.layer-key__source {
+  margin-top: 2px;
+  color: var(--ink-2);
+  font: 400 0.62rem/1.5 var(--font-mono);
+}
+.layer-key__opacity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+  color: var(--ink-2);
+  font: 400 0.66rem/1 var(--font-mono);
+}
+.layer-key__opacity input {
+  flex: 1;
+  max-width: 160px;
+  height: 28px;
+  margin: 0;
+  accent-color: var(--ink);
+  cursor: pointer;
+}
+
 /* On a phone only the layer's key sits on the map, across its foot, clear of the attribution button. */
 @media (max-width: 860px) {
   .map-legend {
@@ -1959,6 +2058,7 @@ summary.rest__summary:hover,
   .layer-key__tick,
   .layer-key__unit,
   .layer-key__note,
+  .layer-key__source,
   .photo__credit,
   .handle__hint {
     font-size: 12px;

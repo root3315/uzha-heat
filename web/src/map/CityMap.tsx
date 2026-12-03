@@ -24,7 +24,7 @@ import { patternImage } from '../ui/patterns';
 import type { FacilityType } from '../data/contract';
 import type { GroundImage, LandCover } from '../data/landcover';
 import { classOf, type LabelAnchor } from '../domain/isotherms';
-import type { MapOverlay } from '../domain/layers';
+import { LAYER_SPECS, type MapOverlay } from '../domain/layers';
 import { facilityImage, facilityImageId } from './facilityImages';
 import { buildingsUrl } from './buildingsData';
 import { followView, hasBuildingsFile } from './fileBuildings';
@@ -99,6 +99,8 @@ interface CityMapProps {
   marks?: readonly MapMark[];
   /** Another quantity drawn instead of the surface temperature: a flux of the energy balance, or the night. */
   overlay?: MapOverlay | null;
+  /** How strongly the overlay's colours are drawn, 0–1, on top of what the ground allows. */
+  overlayOpacity?: number;
   /** Text of the small readout under the pointer, or null where there is nothing to say. */
   describe(point: LonLat): string | null;
   /** The basemap finished loading tiles for the current view. */
@@ -209,7 +211,7 @@ function setInteractive(map: MapLibreMap, markers: Marker[], on: boolean): void 
 }
 
 export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(props, ref) {
-  const { model, view, padding, transect, drawing, place, probe, found, mode, people = false, threeD = false, ground = 'map', cover = null, photo = null, marks = NO_MARKS, overlay = null } = props;
+  const { model, view, padding, transect, drawing, place, probe, found, mode, people = false, threeD = false, ground = 'map', cover = null, photo = null, marks = NO_MARKS, overlay = null, overlayOpacity = 1 } = props;
   const frameRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const labelsRef = useRef<SVGSVGElement>(null);
@@ -470,15 +472,20 @@ export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(
       setData(map, SOURCE.overlayBands, contours ? contours.bands : EMPTY);
       setData(map, SOURCE.overlayLines, contours ? contours.lines : EMPTY);
       setData(map, SOURCE.night, pixels ? pixels.pixels : EMPTY);
+      setData(map, SOURCE.overlayGaps, contours ? contours.gaps : EMPTY);
       show(LAYER.bands, !overlay);
       show(LAYER.isolines, view.isolines && !overlay);
       show(LAYER.overlayBands, contours !== null);
       show(LAYER.overlayLines, view.isolines && contours !== null);
       show(LAYER.night, pixels !== null);
+      show(LAYER.overlayGaps, contours !== null);
       show(LAYER.transect, view.transect);
       show(LAYER.transectCasing, view.transect);
       // Flux lines carry bare numbers, the legend gives the unit; the night pixels need no lines to read.
-      if (overlay) labelLayerRef.current?.show(contours ? contours.anchors : [], '');
+      if (contours) {
+        const { unit } = LAYER_SPECS[contours.layer];
+        labelLayerRef.current?.show(contours.anchors, unit === 'celsius' || unit === 'kelvin' ? '°' : '', contours.scale.digits);
+      } else if (overlay) labelLayerRef.current?.show([], '');
       else labelLayerRef.current?.show(isothermAnchorsRef.current, '°');
     };
     // Not isStyleLoaded: right after a layer switch its source is still loading, and the load event will not come again.
@@ -569,6 +576,7 @@ export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(
         map.addLayer({ id: LAYER.cover, type: 'raster', source: SOURCE.cover, layout: { visibility: 'none' }, paint: { 'raster-fade-duration': 0 } }, LAYER.bands);
       }
       map.setPaintProperty('outside-data', 'fill-opacity', GROUND_NO_DATA[ground]);
+      map.setPaintProperty(LAYER.overlayGaps, 'fill-opacity', GROUND_NO_DATA[ground]);
       show(LAYER.satellite, ground === 'satellite');
       show(LAYER.photo, ground === 'satellite');
       show(LAYER.cover, ground === 'cover');
@@ -581,7 +589,7 @@ export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(
       // Another layer's colours over the photo are let through as the temperature's are (the land cover never meets them).
       const tokens = tokensRef.current;
       if (tokens) {
-        const overlayScale = ground === 'satellite' ? GROUND_HEAT.satellite : 1;
+        const overlayScale = (ground === 'satellite' ? GROUND_HEAT.satellite : 1) * overlayOpacity;
         map.setPaintProperty(LAYER.overlayBands, 'fill-opacity', stepOpacity(tokens, overlayScale));
         map.setPaintProperty(LAYER.night, 'fill-opacity', stepOpacity(tokens, overlayScale));
       }
@@ -591,7 +599,7 @@ export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(
     return () => {
       map.off('load', apply);
     };
-  }, [ground, cover, photo, model]);
+  }, [ground, cover, photo, model, overlayOpacity]);
 
   useEffect(() => {
     const map = mapRef.current;

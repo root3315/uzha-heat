@@ -6,11 +6,13 @@ import { DataContractError, parseCityDetail } from '../data/parse';
 import { buildCellGrid } from './grid';
 import { CLASS_COUNT } from './isotherms';
 import {
-  availableLayers,
-  colourOf,
-  fluxAt,
-  fluxContours,
+  cellContours,
+  divergingLevels,
+  drawableLayers,
   fluxLevels,
+  layerMenu,
+  layerScale,
+  layerValueAt,
   legendClasses,
   lonLatToSinusoidal,
   nightAt,
@@ -18,6 +20,7 @@ import {
   nightPixels,
   niceStep,
   sinusoidalToLonLat,
+  stepDigits,
 } from './layers';
 
 const read = (path: string): unknown => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
@@ -51,13 +54,36 @@ const at = (col: number, row: number) => sinusoidalToLonLat(parseNight(nightJson
 const withEnergy = { cells: { energy: { h: [] } } } as unknown as CityDetail;
 const withoutEnergy = { cells: {} } as unknown as CityDetail;
 
-describe('availableLayers', () => {
-  it('always offers temperature, the fluxes with the energy step, the night with its file', () => {
-    const night = parseNight(nightJson());
-    expect(availableLayers(withEnergy, night)).toEqual(['lst', 'h', 'le', 'g', 'night']);
-    expect(availableLayers(withEnergy, null)).toEqual(['lst', 'h', 'le', 'g']);
-    expect(availableLayers(withoutEnergy, night)).toEqual(['lst', 'night']);
-    expect(availableLayers(withoutEnergy, null)).toEqual(['lst']);
+const menuOf = (detail: CityDetail, night: ReturnType<typeof parseNight> | null, physics: 'checking' | 'published' | 'unpublished') =>
+  layerMenu(detail, night, physics).map((group) => [group.group, group.items.map((item) => (item.blocked ? `${item.layer}!` : item.layer))]);
+
+describe('layerMenu', () => {
+  const night = parseNight(nightJson());
+
+  it('offers the physics layers by group where the physics is published, instead of the older energy split', () => {
+    expect(menuOf(withEnergy, night, 'published')).toEqual([
+      ['observed', ['lst', 'night']],
+      ['model', ['tModel', 'gap', 'rn', 'sensible', 'latent', 'storage', 'qf']],
+      ['form', ['svf', 'hw', 'albedo']],
+    ]);
+  });
+
+  it('keeps the older split where the physics is not published, and greys out the rest with the reason', () => {
+    expect(menuOf(withEnergy, null, 'unpublished')).toEqual([
+      ['observed', ['lst']],
+      ['model', ['tModel!', 'gap!', 'rn!', 'qf!', 'h', 'le', 'g']],
+      ['form', ['svf!', 'hw!', 'albedo!']],
+    ]);
+    expect(layerMenu(withEnergy, null, 'unpublished')[1]?.items[0]).toEqual({ layer: 'tModel', blocked: 'noPhysics' });
+    expect(menuOf(withoutEnergy, null, 'unpublished')[1]?.[1]).toEqual(['tModel!', 'gap!', 'rn!', 'sensible!', 'latent!', 'storage!', 'qf!']);
+  });
+
+  it('offers only the observed layers while it is not yet known whether the city has the physics', () => {
+    expect(menuOf(withEnergy, night, 'checking')).toEqual([['observed', ['lst', 'night']]]);
+  });
+
+  it('lists the layers that can be drawn, in menu order', () => {
+    expect(drawableLayers(layerMenu(withEnergy, null, 'unpublished'))).toEqual(['lst', 'h', 'le', 'g']);
   });
 });
 
@@ -100,22 +126,57 @@ describe('fluxLevels', () => {
   });
 });
 
-describe('legendClasses', () => {
-  const levels = fluxLevels(Array.from({ length: 101 }, (_, i) => i * 3));
+describe('stepDigits', () => {
+  it('gives the decimals a step needs', () => {
+    expect(stepDigits(50)).toBe(0);
+    expect(stepDigits(2.5)).toBe(1);
+    expect(stepDigits(0.02)).toBe(2);
+    expect(stepDigits(0.025)).toBe(3);
+  });
+});
+
+describe('divergingLevels', () => {
+  it('centres the scale on 0 with round steps reaching the far cells', () => {
+    const values = Array.from({ length: 101 }, (_, i) => (i - 50) / 10); // −5 … 5 K, 5% tails at ±4.5
+    expect(divergingLevels(values).thresholds).toEqual([-4, -2, 2, 4]);
+    expect(divergingLevels(values).neutral).toBe(2);
+  });
+
+  it('stays centred when the model misses one way', () => {
+    const { thresholds } = divergingLevels(Array.from({ length: 101 }, (_, i) => i / 20)); // 0 … 5 K
+    expect(thresholds[1]).toBe(-(thresholds[2] ?? 0));
+  });
+});
+
+describe('layerScale and legendClasses', () => {
+  const values = Array.from({ length: 101 }, (_, i) => i * 3);
 
   it('lists the classes low to high with open ends', () => {
-    const classes = legendClasses('h', levels);
+    const classes = legendClasses(layerScale('rn', values));
     expect(classes).toHaveLength(CLASS_COUNT);
     expect(classes[0]).toEqual({ colour: 0, from: null, to: 0 });
     expect(classes[3]).toEqual({ colour: 3, from: 120, to: 180 });
     expect(classes[6]).toEqual({ colour: 6, from: 300, to: null });
   });
 
-  it('turns the colours round for evaporation: more of it is cooler', () => {
-    expect(legendClasses('le', levels).map((c) => c.colour)).toEqual([6, 5, 4, 3, 2, 1, 0]);
-    expect(colourOf('le', 0)).toBe(6);
-    expect(colourOf('g', 0)).toBe(0);
-    expect(colourOf('night', 6)).toBe(6);
+  it('turns the colours round where more of it cools: evaporation, open sky, bright surfaces', () => {
+    for (const layer of ['le', 'latent', 'svf', 'albedo'] as const) {
+      expect(legendClasses(layerScale(layer, values)).map((c) => c.colour)).toEqual([6, 5, 4, 3, 2, 1, 0]);
+    }
+    expect(legendClasses(layerScale('g', values)).map((c) => c.colour)).toEqual([0, 1, 2, 3, 4, 5, 6]);
+  });
+
+  it('draws observed minus model on the diverging palette, the quiet ground colour around 0', () => {
+    const scale = layerScale('gap', [-3, -1, 0, 1, 3]);
+    expect(legendClasses(scale).map((c) => c.colour)).toEqual([0, 1, 2, 3, 5]);
+    expect(scale.thresholds[1]).toBeLessThan(0);
+    expect(scale.thresholds[2]).toBeGreaterThan(0);
+  });
+
+  it('writes small values with the decimals they need, on exact round thresholds', () => {
+    const scale = layerScale('albedo', Array.from({ length: 101 }, (_, i) => 0.1 + i * 0.002));
+    expect(scale.digits).toBe(2);
+    for (const t of scale.thresholds) expect(t).toBe(Number(t.toFixed(2)));
   });
 });
 
@@ -160,9 +221,9 @@ describe('the night grid on the map', () => {
   });
 
   it('draws one exact quadrilateral per pixel with a value, never smoothed', () => {
-    const { pixels, levels } = nightPixels(night);
-    expect(levels).toEqual(nightLevels(night));
-    expect(levels.thresholds).toEqual([17, 18, 19, 20, 21, 22]); // 1° steps, the median in the quiet class 2
+    const { pixels, scale } = nightPixels(night);
+    expect(scale).toEqual(nightLevels(night));
+    expect(scale.thresholds).toEqual([17, 18, 19, 20, 21, 22]); // 1° steps, the median in the quiet class 2
     expect(pixels.features).toHaveLength(5);
     const first = pixels.features[0];
     expect(first?.properties).toEqual({ k: 1, c: 1, t: 17 });
@@ -191,13 +252,13 @@ describe('the published files', () => {
     const detail = parseCityDetail(read('../../public/data/bukhara.json'));
     const grid = buildCellGrid(detail.cells.lon, detail.cells.lat, detail.grid.cellSizeM);
     const le = detail.cells.energy?.le ?? [];
-    const overlay = fluxContours(grid, le, 'le');
-    expect(overlay.bands.features.map((f) => f.properties)).toEqual(
-      Array.from({ length: CLASS_COUNT }, (_, k) => ({ k, c: colourOf('le', k) })),
-    );
-    expect(overlay.levels).toEqual(fluxLevels(le));
+    const overlay = cellContours(grid, le, 'le');
+    expect(overlay.bands.features.map((f) => f.properties)).toEqual(Array.from({ length: CLASS_COUNT }, (_, k) => ({ k, c: CLASS_COUNT - 1 - k })));
+    expect(overlay.scale).toEqual(layerScale('le', le));
     expect(overlay.lines.features.length).toBeGreaterThan(0);
-    expect(fluxAt(detail, 'le', 0)).toBe(le[0]);
-    expect(Number.isNaN(fluxAt({ cells: {} } as unknown as CityDetail, 'h', 0))).toBe(true);
+    expect(overlay.gaps.features.length).toBeGreaterThan(0);
+    expect(layerValueAt(detail, null, 'le', 0)).toBe(le[0]);
+    expect(Number.isNaN(layerValueAt({ cells: {} } as unknown as CityDetail, null, 'h', 0))).toBe(true);
+    expect(Number.isNaN(layerValueAt(detail, null, 'tModel', 0))).toBe(true);
   });
 });
