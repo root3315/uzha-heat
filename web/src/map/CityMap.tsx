@@ -35,6 +35,7 @@ import { formatLonLat } from '../domain/findPlace';
 import type { NamedPoint } from '../domain/placeName';
 import { namedPoints, nameFromBasemap, siteFromBasemap } from './placeNames';
 import { crossFade } from './crossFade';
+import { revealChange, scanLayer } from './layerScan';
 import { watchSettle } from './settle';
 import { BUILDINGS_MIN_ZOOM, GROUND_HEAT, LAYER, MAP_LINES, SOURCE, bandOpacity, buildStyle, GROUND_NO_DATA, inkColor, isolinePaint, stepColor, stepOpacity, type Ground } from './style';
 import { readTokens, type MapTokens } from './tokens';
@@ -114,6 +115,10 @@ interface CityMapProps {
   marks?: readonly MapMark[];
   /** Another quantity drawn instead of the surface temperature: a flux of the energy balance, or the night. */
   overlay?: MapOverlay | null;
+  /** The next layer is being worked out: the map keeps the layer before and scans. */
+  scanning?: boolean;
+  /** How far that work has got, 0–1, when it is known; null otherwise. */
+  scanProgress?: number | null;
   /** How strongly the overlay's colours are drawn, 0–1, on top of what the ground allows. */
   overlayOpacity?: number;
   /** Text of the small readout under the pointer, or null where there is nothing to say. */
@@ -258,7 +263,7 @@ function setInteractive(map: MapLibreMap, markers: Marker[], on: boolean): void 
 }
 
 export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(props, ref) {
-  const { model, view, padding, transect, drawing, place, probe, found, mode, people = false, threeD = false, ground = 'map', cover = null, photo = null, marks = NO_MARKS, overlay = null, overlayOpacity = 1, area = null, areaDraft = null, reference = null, top = null } = props;
+  const { model, view, padding, transect, drawing, place, probe, found, mode, people = false, threeD = false, ground = 'map', cover = null, photo = null, marks = NO_MARKS, overlay = null, scanning = false, scanProgress = null, overlayOpacity = 1, area = null, areaDraft = null, reference = null, top = null } = props;
   const frameRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const labelsRef = useRef<SVGSVGElement>(null);
@@ -570,7 +575,7 @@ export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(
     const pixels = overlay?.kind === 'pixels' ? overlay : null;
     const apply = () => {
       const show = (id: string, on: boolean) => map.getLayer(id) && map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
-      if (shownOverlay.current !== overlay) crossFade(map);
+      if (shownOverlay.current !== undefined && shownOverlay.current !== overlay) revealChange(map);
       shownOverlay.current = overlay;
       setData(map, SOURCE.overlayBands, contours ? contours.bands : EMPTY);
       setData(map, SOURCE.overlayLines, contours ? contours.lines : EMPTY);
@@ -606,6 +611,12 @@ export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(
       map.off('load', apply);
     };
   }, [view.isolines, view.transect, model, overlay, locale]);
+
+  // After the layer's own effect, so a layer that has just been worked out is revealed by the scan's last swing.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (map) scanLayer(map, scanning, scanProgress);
+  }, [scanning, scanProgress]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -676,7 +687,7 @@ export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(
     if (!map) return;
     const apply = () => {
       const show = (id: string, on: boolean) => map.getLayer(id) && map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
-      if (shownGround.current !== ground) crossFade(map);
+      if (shownGround.current !== ground) revealChange(map);
       shownGround.current = ground;
       // Our own photo goes in once asked for, under the online tiles: it shows while they load, and if they fail.
       if (photo && ground === 'satellite' && !map.getSource(SOURCE.photo)) {

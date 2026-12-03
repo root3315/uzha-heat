@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { CityDetail } from '../data/contract';
 import { loadPhysics, loadSeb } from '../data/load';
 import type { SebCity } from '../data/seb';
@@ -23,10 +23,16 @@ function workerCount(): number {
   return Math.max(1, Math.min(MAX_WORKERS, cores - 1));
 }
 
-function solvePart(seb: SebCity, observed: Float64Array, from: number, to: number): Promise<PhysicsCells> {
+function solvePart(seb: SebCity, observed: Float64Array, from: number, to: number, onDone: (done: number) => void): Promise<PhysicsCells> {
   const worker = new Worker(new URL('./physics.worker.ts', import.meta.url), { type: 'module' });
   return new Promise<PhysicsCells>((resolve, reject) => {
-    worker.onmessage = ({ data }: MessageEvent<PhysicsReply>) => ('cells' in data ? resolve(data.cells) : reject(new Error(data.error)));
+    worker.onmessage = ({ data }: MessageEvent<PhysicsReply>) => {
+      if ('done' in data) onDone(data.done);
+      else if ('cells' in data) {
+        onDone(to - from);
+        resolve(data.cells);
+      } else reject(new Error(data.error));
+    };
     worker.onerror = () => reject(new Error('physics worker failed'));
     worker.onmessageerror = () => reject(new Error('physics worker reply unreadable'));
     const part = observed.slice(from, to);
@@ -35,11 +41,32 @@ function solvePart(seb: SebCity, observed: Float64Array, from: number, to: numbe
   }).finally(() => worker.terminate());
 }
 
+/** How far each city's solve has got, 0–1, while it runs in workers; the map's scan follows it. */
+const progress = new Map<string, number>();
+const progressListeners = new Set<() => void>();
+
+/** Progress is passed on in steps this large, so the page redraws a few dozen times per solve, not on every report. */
+const PROGRESS_STEP = 0.02;
+
+function reportProgress(id: string, share: number | null): void {
+  const stepped = share === null ? null : Math.floor(share / PROGRESS_STEP) * PROGRESS_STEP;
+  if (stepped === (progress.get(id) ?? null)) return;
+  if (stepped === null) progress.delete(id);
+  else progress.set(id, stepped);
+  progressListeners.forEach((listener) => listener());
+}
+
 /** Every cell through the physics model, the city split between workers; on the page itself only where there are none. */
-async function solveEverywhere(seb: SebCity, observed: Float64Array): Promise<PhysicsCells> {
+async function solveEverywhere(seb: SebCity, observed: Float64Array, onProgress: (share: number) => void): Promise<PhysicsCells> {
   if (typeof Worker === 'undefined') return solveCells(seb, observed);
   const parts = splitCells(seb.cells, workerCount());
-  return joinCells(await Promise.all(parts.map(([from, to]) => solvePart(seb, observed, from, to))), seb.cells);
+  const done = parts.map(() => 0);
+  onProgress(0);
+  const report = (part: number) => (cells: number) => {
+    done[part] = cells;
+    onProgress(done.reduce((sum, n) => sum + n, 0) / Math.max(1, seb.cells));
+  };
+  return joinCells(await Promise.all(parts.map(([from, to], part) => solvePart(seb, observed, from, to, report(part)))), seb.cells);
 }
 
 const solves = new Map<string, Promise<SolvedPhysics>>();
@@ -52,10 +79,16 @@ export function solveCityPhysics(detail: CityDetail): Promise<SolvedPhysics> {
     const started = performance.now();
     solve = loadSeb(id).then(async (seb) => {
       const observed = Float64Array.from({ length: seb.cells }, (_, cell) => detail.cells.lst[cell] ?? Number.NaN);
-      const cells = await solveEverywhere(seb, observed);
+      const cells = await solveEverywhere(seb, observed, (share) => reportProgress(id, share));
       return { cells, ms: performance.now() - started };
     });
-    solve.catch(() => solves.delete(id));
+    solve.then(
+      () => reportProgress(id, null),
+      () => {
+        solves.delete(id);
+        reportProgress(id, null);
+      },
+    );
     solves.set(id, solve);
   }
   return solve;
@@ -93,4 +126,14 @@ export function useCityPhysics(detail: CityDetail, wanted: boolean): PhysicsSolv
     };
   }, [asked, id, detail]);
   return state?.id === id ? state.solve : { status: 'idle' };
+}
+
+const subscribeProgress = (listener: () => void) => {
+  progressListeners.add(listener);
+  return () => progressListeners.delete(listener);
+};
+
+/** How far the city's physics solve has got, 0–1, while workers report it; null when no solve is reporting. */
+export function usePhysicsProgress(cityId: string): number | null {
+  return useSyncExternalStore(subscribeProgress, () => progress.get(cityId) ?? null);
 }

@@ -63,14 +63,18 @@ function emptyCells(count: number): PhysicsCells {
   return Object.fromEntries(PHYSICS_FIELDS.map((field) => [field, new Float64Array(count).fill(Number.NaN)])) as PhysicsCells;
 }
 
+/** How often a solve reports how many cells it has done. */
+const PROGRESS_EVERY = 250;
+
 /**
  * Solve the cells `from` … `to − 1` of the city; the arrays hold just those cells. `observed` is the satellite surface
  * temperature of the same cells, °C (NaN without a clear reading); the gap is observed minus modelled, K. Seconds for
- * a whole city: run it in workers, a share each.
+ * a whole city: run it in workers, a share each. `onProgress` hears now and then how many cells are done.
  */
-export function solveCells(seb: SebCity, observed: ArrayLike<number>, from = 0, to = seb.cells): PhysicsCells {
+export function solveCells(seb: SebCity, observed: ArrayLike<number>, from = 0, to = seb.cells, onProgress?: (done: number) => void): PhysicsCells {
   const out = emptyCells(Math.max(0, to - from));
   for (let cell = from; cell < to; cell++) {
+    if (onProgress && cell > from && (cell - from) % PROGRESS_EVERY === 0) onProgress(cell - from);
     const input = surfaceCell(seb, cell);
     if (!input) continue;
     const { inputs } = input;

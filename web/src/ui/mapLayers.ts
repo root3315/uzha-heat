@@ -121,17 +121,30 @@ function useCityFile<T>(cityId: string, load: (id: string) => Promise<T | null>)
 export const useLandCover = (cityId: string): LandCover | null => useCityFile(cityId, loadLandCover);
 export const usePhoto = (cityId: string): GroundImage | null => useCityFile(cityId, loadPhoto);
 
-/** What the map draws for the chosen layer: null for the surface temperature, and while another layer is being drawn. */
-export function useOverlay(model: CityModel, layer: MapLayer, night: NightGrid | null, physics: PhysicsCells | null): MapOverlay | null {
-  const [state, setState] = useState<{ model: CityModel; layer: MapLayer; overlay: MapOverlay | null } | null>(null);
+/** What the map draws for the chosen layer, and whether it is still being drawn (null meanwhile, and for the temperature). */
+export function useOverlayDrawing(
+  model: CityModel,
+  layer: MapLayer,
+  night: NightGrid | null,
+  physics: PhysicsCells | null,
+): { overlay: MapOverlay | null; drawing: boolean } {
+  const [state, setState] = useState<{ model: CityModel; layer: MapLayer; physics: PhysicsCells | null; overlay: MapOverlay | null } | null>(null);
   useEffect(() => {
     let cancelled = false;
-    void overlayOf(model, layer, night, physics).then((overlay) => !cancelled && setState({ model, layer, overlay }));
+    void overlayOf(model, layer, night, physics).then((overlay) => !cancelled && setState({ model, layer, physics, overlay }));
     return () => {
       cancelled = true;
     };
   }, [model, layer, night, physics]);
-  return state?.model === model && state.layer === layer ? state.overlay : null;
+  const current = state?.model === model && state.layer === layer;
+  // A physics layer asked for again once the solve is in is still being drawn, though the empty answer before it is kept.
+  const drawing = !current || (state.overlay === null && state.physics !== physics);
+  return { overlay: current ? state.overlay : null, drawing };
+}
+
+/** What the map draws for the chosen layer: null for the surface temperature, and while another layer is being drawn. */
+export function useOverlay(model: CityModel, layer: MapLayer, night: NightGrid | null, physics: PhysicsCells | null): MapOverlay | null {
+  return useOverlayDrawing(model, layer, night, physics).overlay;
 }
 
 const pixelsByModel = new WeakMap<CityModel, PixelOverlay>();

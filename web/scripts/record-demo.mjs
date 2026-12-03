@@ -239,17 +239,19 @@ async function waitFor(check, timeoutMs, what) {
 }
 
 /**
- * Whether the tour could be shown now: its stop has settled (`ready`), no first screen or map veil is up (the city's
- * heat is drawn), and no loading page is on screen.
+ * Whether the tour could be shown now: its stop has settled (`ready`) or a map is scanning a layer in, no first screen
+ * or map veil is up (the city's heat is drawn), and no loading page is on screen.
  */
-const showState = (page) =>
-  page.evaluate(() => {
+const showState = async (page) => {
+  const state = await page.evaluate(() => {
     const tour = window.__uzhaTour ?? null;
     if (!tour) return null;
     const veiled = [...document.querySelectorAll('.map-veil')].some((veil) => getComputedStyle(veil).visibility !== 'hidden');
     const loading = document.getElementById('boot') !== null || document.querySelector('.tool--loading, .app-status') !== null;
-    return { ...tour, show: tour.ready && !veiled && !loading };
+    return { ...tour, veiled, loading };
   });
+  return state && { ...state, show: src.showable(state) };
+};
 
 /**
  * The tour as it plays itself, sampled as it goes: when each stop could first be shown, and which stretches could be
@@ -273,7 +275,7 @@ async function recordAuto(page, recorder, site, room) {
     const t = now();
     const show = state?.show === true;
     samples.push({ t, show });
-    if (show && !readyAt.has(state.step)) readyAt.set(state.step, t);
+    if (show && state.ready && !readyAt.has(state.step)) readyAt.set(state.step, t);
     const shown = src.cutLength(src.keptSegments(samples, from, t), CUT_FADE_SEC);
     if (state?.done === true || shown > room - HOLD_SEC || t > deadline) break;
     await sleep(SAMPLE_MS);
@@ -300,7 +302,7 @@ async function recordFallback(page, recorder, site, room) {
     const { title, say } = words(lang, step);
     await page.evaluate(
       (detail, total) => {
-        window.__uzhaTour = { step: detail.step, total, auto: false, ready: true, done: false };
+        window.__uzhaTour = { step: detail.step, total, auto: false, ready: true, done: false, scanning: false };
         window.dispatchEvent(new CustomEvent('uzha:tour', { detail }));
       },
       { step, title, say, startedAt: Date.now() },

@@ -82,6 +82,8 @@ export const LAYER_TEXTS = texts(
     },
     solved: (cells: string, seconds: string) => `${cells} cells in ${seconds}${NBSP}s`,
     computing: 'Solving the physics for every cell…',
+    /** In the layer chip while its layer is worked out. */
+    scanWord: 'computing',
     failed: 'The physics model did not load. Pick the layer again to retry.',
     noPhysics: 'Tashkent only: for other cities the physics model has not been fitted or did not reach R² 0.4 on held-out blocks, so it is not published.',
     opacity: 'Opacity',
@@ -170,6 +172,7 @@ export const LAYER_TEXTS = texts(
     },
     solved: (cells, seconds) => `${cells} клеток за ${seconds}${NBSP}с`,
     computing: 'Считаю физику для каждой клетки…',
+    scanWord: 'считаю',
     failed: 'Физическая модель не загрузилась. Выберите слой ещё раз, чтобы повторить.',
     noPhysics: 'Только для Ташкента: для других городов физическая модель не подгонялась или не дала R² 0,4 на отложенных блоках, поэтому не опубликована.',
     opacity: 'Непрозрачность',
