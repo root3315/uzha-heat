@@ -18,6 +18,7 @@ import {
   nightAt,
   nightLevels,
   nightPixels,
+  reasonGroup,
   niceStep,
   sinusoidalToLonLat,
   stepDigits,
@@ -84,6 +85,11 @@ describe('layerMenu', () => {
 
   it('lists the layers that can be drawn, in menu order', () => {
     expect(drawableLayers(layerMenu(withEnergy, null, 'unpublished'))).toEqual(['lst', 'h', 'le', 'g']);
+  });
+
+  it('says why layers are greyed out once, after the last group that has one', () => {
+    expect(reasonGroup(layerMenu(withEnergy, null, 'unpublished'))).toBe(2);
+    expect(reasonGroup(layerMenu(withEnergy, night, 'published'))).toBe(-1);
   });
 });
 
