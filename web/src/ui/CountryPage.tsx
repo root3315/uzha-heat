@@ -4,14 +4,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { loadCountry, type Country, type CountryCity, type CountryImage } from '../data/country';
 import { isWeak, ranking, suhiScale, suhiStep, summary, type DayPart } from '../domain/country';
 import { readTokens } from '../map/tokens';
-import { COUNTRY_TEXTS } from './country.texts';
+import { COUNTRY_TEXTS, periodWords } from './country.texts';
 import { useAsync } from './hooks';
 import { useFormats, useLocale } from './locale';
 import { navigate, toolHref } from './routing';
 
 const BASEMAP_TILES = 'https://tiles.openfreemap.org/planet';
 /** Uzbekistan with a little room, for the first view before the country file says better. */
-const UZBEKISTAN: [number, number, number, number] = [55.9, 37.1, 73.2, 45.6];
+const UZBEKISTAN: [number, number, number, number] = [55.9, 37.2, 73.2, 45.6];
 const PARTS: readonly DayPart[] = ['day', 'night'];
 
 const cityLabel = (city: CountryCity, locale: 'en' | 'ru') => (locale === 'en' ? city.nameEn : city.name);
@@ -64,10 +64,20 @@ function CountryMap({ country, part, active, onActive }: { country: Country; par
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return undefined;
-    const map = new MapLibreMap({ container, style: countryStyle(country.images), bounds: UZBEKISTAN, fitBoundsOptions: { padding: container.clientWidth < 600 ? { top: 60, right: 16, bottom: 16, left: 16 } : { top: 70, right: 120, bottom: 40, left: 30 } }, attributionControl: { compact: true }, dragRotate: false, pitchWithRotate: false });
+    // Framed on the country whatever the screen: again once loaded and on every resize, since the first size may be 0.
+    const padding = () => (container.clientWidth < 600 ? { top: 60, right: 12, bottom: 12, left: 12 } : { top: 70, right: 120, bottom: 40, left: 30 });
+    const frame = () => map.fitBounds(UZBEKISTAN, { padding: padding(), animate: false });
+    const map = new MapLibreMap({ container, style: countryStyle(country.images), bounds: UZBEKISTAN, fitBoundsOptions: { padding: padding() }, attributionControl: { compact: true }, dragRotate: false, pitchWithRotate: false });
     map.touchZoomRotate.disableRotation();
+    map.once('load', frame);
+    const resize = new ResizeObserver(() => {
+      map.resize();
+      frame();
+    });
+    resize.observe(container);
     mapRef.current = map;
     return () => {
+      resize.disconnect();
       map.remove();
       mapRef.current = null;
     };
@@ -196,9 +206,7 @@ function Row({ city, part, scale, active, onActive }: { city: CountryCity; part:
           >
             {t.open} →
           </a>
-        ) : (
-          <span className="country-row__muted">{t.noDetail}</span>
-        )}
+        ) : null}
       </p>
     </li>
   );
@@ -215,6 +223,7 @@ export function CountryPage() {
   const country = state.status === 'ready' ? state.data : null;
   const rows = useMemo(() => (country ? ranking(country.cities, part) : []), [country, part]);
   const scale = useMemo(() => (country ? suhiScale(country.cities) : 1), [country]);
+  const detailed = useMemo(() => (country ? country.cities.filter((c) => c.detail) : []), [country]);
 
   if (state.status === 'loading') return <p className="app-status">{t.loading}</p>;
   if (!country) return <p className="app-status">{t.failed}</p>;
@@ -242,7 +251,8 @@ export function CountryPage() {
         <h1 id="country-title" className="country__title">
           {t.title}
         </h1>
-        <p className="country__lead">{t.lead(country.cities.length, country.period)}</p>
+        <p className="country__lead">{t.lead(country.cities.length, periodWords(country.period, locale))}</p>
+        {detailed.length > 0 && <p className="country__lead">{t.detailed(detailed.map((c) => cityLabel(c, locale)).join(', '))}</p>}
         {s.mean !== null && <p className="country__summary">{t.summary(s.warmer, s.total, formatDegSigned(s.mean))}</p>}
         <h2 className="factors__title">{t.rankLabel}</h2>
         <ol className="country__rows">

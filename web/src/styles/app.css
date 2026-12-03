@@ -2612,6 +2612,7 @@ summary.rest__summary:hover,
   text-wrap: pretty;
 }
 .country__rows {
+  position: relative;
   display: grid;
   gap: 2px;
   margin: 10px 0 0;
@@ -2735,7 +2736,7 @@ summary.rest__summary:hover,
 @media (max-width: 860px) {
   .country {
     grid-template-columns: 1fr;
-    grid-template-rows: 62vh auto;
+    grid-template-rows: 55svh auto;
     height: auto;
   }
   .country__panel {
