@@ -2289,6 +2289,88 @@ summary.rest__summary:hover,
   font-size: 0.78rem;
 }
 
+/* Who is most exposed: one big figure, then districts and facilities as rows that open on the map. */
+.exposure__figure {
+  margin-top: 8px;
+  font-size: 0.88rem;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+.exposure__value {
+  font: 800 1.6rem/1 var(--font-display);
+  font-stretch: 80%;
+  font-variant-numeric: tabular-nums;
+}
+.exposure__note {
+  margin-top: 8px;
+  color: var(--ink-2);
+  font: 400 0.68rem/1.5 var(--font-mono);
+  text-wrap: pretty;
+}
+.exposure__subtitle {
+  margin-top: 18px;
+  color: var(--ink-2);
+  font: 400 0.62rem/1.3 var(--font-mono);
+}
+.exposure__list {
+  margin-top: 4px;
+  padding: 0;
+  list-style: none;
+}
+.exposure__row {
+  display: grid;
+  grid-template-columns: 2ch minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.85rem;
+  text-align: left;
+}
+.exposure__row--button {
+  cursor: pointer;
+}
+.exposure__row--button:hover {
+  background: var(--paper-2);
+}
+.exposure__rank {
+  color: var(--ink-2);
+  font: 400 0.72rem/1 var(--font-mono);
+}
+.exposure__name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.exposure__bar {
+  display: block;
+  height: 4px;
+  margin-top: 4px;
+  background: var(--paper-2);
+}
+.exposure__bar span {
+  display: block;
+  height: 100%;
+  background: var(--ink-2);
+}
+.exposure__value-small {
+  display: grid;
+  justify-items: end;
+  font-weight: 700;
+}
+.exposure__value-small small {
+  color: var(--ink-2);
+  font: 400 0.68rem/1.3 var(--font-mono);
+}
+.exposure__kinds {
+  margin-top: 8px;
+}
+
 /* ---- UX jury fixes (panel): the unit on the hero number, the unexplained remainder under the causes. ---- */
 .figure__unit {
   margin-left: 0.06em;

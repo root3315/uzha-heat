@@ -9,6 +9,7 @@ import { cityName } from '../../domain/dataTexts';
 import { useFormats, useLocale } from '../locale';
 import type { CauseRow, PanelContent } from '../panelContent';
 import { EnergyBlock } from '../Energy';
+import { ExposureBlock } from '../Exposure';
 import { CauseIcon } from '../icons';
 import { directionOf, HatchSwatch, usePatternFill } from '../patterns';
 import { Phrase } from '../Phrase';
@@ -152,6 +153,7 @@ export function Panel({ model, content, header, footer, area, expanded = false, 
       {content.isCity && !expanded && onPick && model.detail.cells.pop && (
         <PlantingPlanBlock detail={model.detail} inside={model.inside} onPick={onPick} onPlan={onPlan} shown={planOpen} />
       )}
+      {content.isCity && !expanded && onPick && <ExposureBlock model={model} onPick={onPick} />}
 
       {content.cause && <CauseBar row={content.cause} scale={scale} />}
       {/* What if right under the main cause: the lever sits next to the reason it moves. */}
