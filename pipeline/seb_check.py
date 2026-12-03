@@ -4,7 +4,9 @@ Per city: builds the energy balance inputs (uzha/seb/inputs.py, cached downloads
 plus a learned correction (the 11 published factors) out of fold on 2 km blocks; fits the final parameters on all cells
 and solves; splits the city-minus-ring contrast by factor group with Shapley values (Eq. 59–63) and keeps the remainder
 as Other; runs each scenario of app-spec 11.2 on the cells inside the city outline, with a 5–95 % range from parameters
-refitted on block-bootstrap resamples. Writes web/public/data/physics.json, which the method page shows when present.
+refitted on block-bootstrap resamples. The budget gets the same kind of range: the Shapley split is redone with each
+refit on the same cell sample, so only the parameters differ (input uncertainty is not sampled). Writes
+web/public/data/physics.json, which the method page shows when present.
 
 Shapley over the 8 groups is exact (all 2^8 coalitions) but is computed on a stratified sample of cells, not all of
 them: SHAPLEY_SAMPLE cells inside and as many in the ring, drawn evenly across LST quintiles of each side, each weighted
@@ -47,7 +49,7 @@ OUT_NAME = "physics.json"
 
 SHAPLEY_SAMPLE = 1500  # cells per side (inside, ring): 256 coalitions × 3000 cells take minutes, not half an hour
 STRATA = 5  # LST quintiles per side
-REPLICATES = 10  # block-bootstrap refits of the parameters for the scenario ranges
+REPLICATES = 10  # block-bootstrap refits of the parameters for the scenario and budget ranges
 INTERVAL = (5, 95)
 FLUXES = ("rn", "h", "le", "dqs", "qf")
 EFFICIENCY_TOLERANCE_K = 1e-6
@@ -155,6 +157,46 @@ def shapley_budget(inputs, forcing, params, observed, inside, per_side: int = SH
     }
 
 
+def _interval(values: list, interval: tuple = INTERVAL):
+    """[lo, hi] percentiles of the finite values, rounded like the budget; None when there are none."""
+    finite = [v for v in values if np.isfinite(v)]
+    if not finite:
+        return None
+    return [round(float(v), 3) for v in np.percentile(finite, interval)]
+
+
+def budget_ranges(budget: dict, refits: list, interval: tuple = INTERVAL) -> dict:
+    """The budget with a 5–95 % range over the refits' budgets for each group, Other and the model gap.
+
+    The point values stay those of the final fit. A range is not widened to take in its estimate: the final fit sits
+    on literature bounds for some parameters, so an estimate may fall outside the spread of the refits. Such terms get
+    `note: "outside range"` (groups) or are listed in `outsideRange` (every term, groups included).
+    """
+    out = dict(budget, groups=[dict(g) for g in budget["groups"]])
+    outside = []
+
+    def place(term_id, estimate, values):
+        bounds = _interval(values, interval)
+        if bounds is not None and not bounds[0] <= estimate <= bounds[1]:
+            outside.append(term_id)
+        return bounds
+
+    for k, group in enumerate(out["groups"]):
+        bounds = place(group["id"], group["contribution"], [r["groups"][k]["contribution"] for r in refits])
+        if bounds is not None:
+            group["range"] = bounds
+            if group["id"] in outside:
+                group["note"] = "outside range"
+    for name in ("other", "modelGap"):
+        bounds = place(name, budget[name], [r[name] for r in refits])
+        if bounds is not None:
+            out[f"{name}Range"] = bounds
+    out["outsideRange"] = outside
+    out["rangeReplicates"] = len(refits)
+    out["refitEfficiencyK"] = max((r["efficiencyK"] for r in refits), default=None)
+    return out
+
+
 def scenario_changes(inputs, forcing, params, settings: dict = SCENARIO_SETTINGS) -> dict:
     """{scenario: {treated, whole, areaShare, assumptions}}: mean change on the treated surfaces and over all cells, K.
 
@@ -201,8 +243,7 @@ def bootstrap_params(inputs, forcing, observed, x, y, start: Params, replicates:
     return fitted
 
 
-def scenario_ranges(inputs, forcing, observed, inside, x, y, params, replicates: int, cache: Cache = None,
-                    key: str = "") -> list:
+def scenario_ranges(inputs, forcing, inside, params, refits: list, cache: Cache = None, key: str = "") -> list:
     """Each scenario with the final parameters, and its 5–95 % range over the bootstrap refits."""
     part, forced = calibrate.subset(inputs, forcing, np.flatnonzero(inside))
 
@@ -213,7 +254,6 @@ def scenario_ranges(inputs, forcing, observed, inside, x, y, params, replicates:
         return cache.get_or_compute(f"scenarios_{key}_{settings_key}_{name}", compute) if cache else compute()
 
     main = changes(params, "final")
-    refits = bootstrap_params(inputs, forcing, observed, x, y, params, replicates, cache=cache, key=key)
     spread = [changes(p, f"refit{k}") for k, p in enumerate(refits)]
 
     def triple(name, field):
@@ -253,8 +293,16 @@ def analyse(inputs, forcing, observed, inside, factors, x, y, cache: Cache = Non
     budget = cached(f"budget{shapley_sample}", lambda: shapley_budget(inputs, forcing, params, observed, inside,
                                                                        shapley_sample))
     log.info("budget done in %.0f s", time.monotonic() - started)
+    refits = bootstrap_params(inputs, forcing, observed, x, y, params, replicates, cache=cache, key=key)
     started = time.monotonic()
-    scenarios = scenario_ranges(inputs, forcing, observed, inside, x, y, params, replicates, cache, key)
+    # Same sample and seed as the final budget: only the parameters differ between the refits' budgets.
+    refit_budgets = [cached(f"budget{shapley_sample}_refit{k}",
+                            lambda p=p: shapley_budget(inputs, forcing, p, observed, inside, shapley_sample))
+                     for k, p in enumerate(refits)]
+    budget = budget_ranges(budget, refit_budgets)
+    log.info("budget ranges done in %.0f s", time.monotonic() - started)
+    started = time.monotonic()
+    scenarios = scenario_ranges(inputs, forcing, inside, params, refits, cache, key)
     log.info("scenarios done in %.0f s", time.monotonic() - started)
     return {
         "skill": {
@@ -291,6 +339,10 @@ def _print(city_id: str, result: dict) -> None:
     b = result["budget"]
     print(f"  budget  observed {b['observed']:+.2f}  " + "  ".join(f"{g['id']} {g['contribution']:+.2f}" for g in b["groups"])
           + f"  other {b['other']:+.2f}  (model gap {b['modelGap']:+.2f})")
+    ranged = [(g["id"], g["contribution"], g.get("range")) for g in b["groups"]]
+    ranged += [(name, b[name], b.get(f"{name}Range")) for name in ("other", "modelGap")]
+    print("  ranges  " + "  ".join(f"{name} {mid:+.2f} [{r[0]:+.2f} … {r[1]:+.2f}]" for name, mid, r in ranged if r)
+          + f"   outside: {', '.join(b.get('outsideRange', [])) or 'none'}")
     for s in result["scenarios"]:
         print(f"  {s['id']:<15} treated {s['treatedDT'][1]:+.2f} [{s['treatedDT'][0]:+.2f} … {s['treatedDT'][2]:+.2f}]  "
               f"city {s['wholeDT'][1]:+.3f} [{s['wholeDT'][0]:+.3f} … {s['wholeDT'][2]:+.3f}]  area {s['areaShare']:.1%}")

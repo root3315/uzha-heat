@@ -152,8 +152,11 @@ Optional. The physics model (a per-tile surface energy balance, `pipeline/uzha/s
     },
     "budget": {
       "observed": 1.9,
-      "groups": [{ "id": "albedo", "contribution": 0.2 }],
+      "groups": [{ "id": "albedo", "contribution": 0.2, "range": [0.1, 0.25] },
+                 { "id": "shade", "contribution": -0.2, "range": [-0.5, -0.3], "note": "outside range" }],
       "other": 0.4, "modelGap": 0.3, "referenceState": 0.1, "model": 1.6,
+      "otherRange": [0.3, 0.6], "modelGapRange": [0.2, 0.5], "outsideRange": ["shade"],
+      "rangeReplicates": 10, "refitEfficiencyK": 1e-12,
       "sample": { "inside": 1500, "ring": 1500, "cellsInside": 15780, "cellsRing": 4666 },
       "efficiencyK": 1e-12
     },
@@ -183,6 +186,11 @@ Optional. The physics model (a per-tile surface energy balance, `pipeline/uzha/s
   owns). Computed on a stratified sample (`sample`: cells drawn per side, evenly across LST quintiles, each weighted by
   the cells it stands for), so `observed` is the sample's estimate. `efficiencyK` is the largest per-cell gap between Σ φ
   and T(all observed) − T(all at reference).
+  `range` (per group), `otherRange`, `modelGapRange`: `[low, high]`, the `interval` percentiles of the same budget redone
+  with each of the `rangeReplicates` refitted parameter sets of the scenarios, on the same cell sample. Only the
+  parameters are resampled, not the inputs. Unlike the scenarios, a range is **not** widened to include the estimate
+  (from the final fit): a group whose estimate falls outside gets `note: "outside range"`, and `outsideRange` lists
+  every such term. `refitEfficiencyK`: the largest efficiency gap over the refits. All optional; older files lack them.
 - `scenarios`: one entry per scenario id (`cool_roofs`, `cool_pavements`, `trees`, `green_roofs`, `permeable`,
   `waste_heat`), applied to every eligible cell inside the outline. `treatedDT`: mean change on the treated surfaces;
   `wholeDT`: mean change of the cell temperature over all cells inside; each `[low, estimate, high]`, the estimate with
