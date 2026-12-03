@@ -25,6 +25,8 @@ interface PanelProps {
   /** Small controls above the title: the city switcher, "whole city", the report link. */
   header: ReactNode;
   footer?: ReactNode;
+  /** The reader's own drawn area, first under the header while it is there. */
+  area?: ReactNode;
   /** In the report every cause is listed, nothing is folded. */
   expanded?: boolean;
   /** Opens a place on the map; without it the city view has no "where to plant first". */
@@ -119,7 +121,7 @@ function AdviceBlock({ advice, expanded }: { advice: Advice; expanded: boolean }
   );
 }
 
-export function Panel({ model, content, header, footer, expanded = false, onPick, onPlan, planOpen = false }: PanelProps) {
+export function Panel({ model, content, header, footer, area, expanded = false, onPick, onPlan, planOpen = false }: PanelProps) {
   const { stats } = model.detail;
   const { formatNumber, formatDegSigned } = useFormats();
   const locale = useLocale();
@@ -127,6 +129,7 @@ export function Panel({ model, content, header, footer, expanded = false, onPick
   return (
     <div className="panel">
       <div className="panel__header">{header}</div>
+      {area}
       <h1 className={content.isCity ? 'visually-hidden' : 'panel__title'} tabIndex={-1}>
         {content.title}
       </h1>

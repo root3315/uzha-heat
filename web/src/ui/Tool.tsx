@@ -15,7 +15,10 @@ import { Report } from '../report/Report';
 import { CitySwitcher } from './CitySwitcher';
 import { downloadText } from './download';
 import { prefersReducedMotion, useViewport } from './hooks';
-import { readSharedView, sharedViewQuery } from '../domain/shareLink';
+import { readSharedArea, readSharedView, sharedViewQuery, withArea } from '../domain/shareLink';
+import { areaProblem, edgeWouldCross, MAX_CORNERS, type AreaProblem } from '../domain/drawnArea';
+import { AreaStats } from './AreaStats';
+import { AREA_TEXTS } from './drawnArea.texts';
 import { useCityPhysics, usePhysicsAvailability } from './cityPhysics';
 import { LayerKey, LayerMenu } from './LayerSwitch';
 import { Link } from './Link';
@@ -58,6 +61,7 @@ export function Tool({ model, cities, onCity }: ToolProps) {
   const panelRef = useRef<HTMLElement>(null);
   const locale = useLocale();
   const t = TOOL_TEXTS[locale];
+  const ta = AREA_TEXTS[locale];
   const [transect, setTransect] = useState<Transect>(model.defaultTransect);
   const [drawing, setDrawing] = useState(false);
   const [mode, setMode] = useState<MapMode>('temperature');
@@ -88,6 +92,12 @@ export function Tool({ model, cities, onCity }: ToolProps) {
     if (opened && planFrame.current.readerOpened) mapRef.current?.frame(marks.map((mark) => mark.point));
   }, []);
   const [probe, setProbe] = useState<Sample | null>(null);
+  // The reader's own area, closed; and the corners of one being drawn (null when none is).
+  const [area, setArea] = useState<LonLat[] | null>(() => readSharedArea(window.location.search));
+  const [areaDraft, setAreaDraft] = useState<LonLat[] | null>(null);
+  // Why the last corner or the closing was refused, said under the drawing bar until the next try.
+  const [areaNote, setAreaNote] = useState<AreaProblem | 'edge' | 'many' | null>(null);
+  const areaRef = useRef<HTMLDivElement>(null);
   const [reporting, setReporting] = useState(false);
   const { detail } = model;
   // What the map colours. The temperature unless the reader picks a flux or the night; the night shows once its file is in.
@@ -149,10 +159,10 @@ export function Tool({ model, cities, onCity }: ToolProps) {
 
   // The address always says what is on screen, so copying it from the bar shares this exact view.
   useEffect(() => {
-    const query = sharedViewQuery({ place: picked?.point ?? null, threeD, ground: shownGround, locale });
+    const query = withArea(sharedViewQuery({ place: picked?.point ?? null, threeD, ground: shownGround, locale }), area);
     const url = `${window.location.pathname}${query}${window.location.hash}`;
     if (url !== `${window.location.pathname}${window.location.search}${window.location.hash}`) window.history.replaceState(window.history.state, '', url);
-  }, [picked?.point, threeD, shownGround, locale]);
+  }, [picked?.point, threeD, shownGround, locale, area]);
 
   const [shared, setShared] = useState(false);
   const share = async () => {
@@ -200,18 +210,76 @@ export function Tool({ model, cities, onCity }: ToolProps) {
     if (reporting) return undefined;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
+      // While an area is drawn, Escape gives up that area and nothing else.
+      if (areaDraft !== null) {
+        cancelArea();
+        return;
+      }
       setDrawing(false);
       setPicked(null);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [reporting]);
+  }, [reporting, areaDraft]);
+
+  const bringMap = () => mapFrameRef.current?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
+  const toMetres = model.source.toMetres;
+  const cancelArea = () => {
+    setAreaDraft(null);
+    setAreaNote(null);
+  };
+  const toggleArea = () => {
+    if (areaDraft !== null) {
+      cancelArea();
+      return;
+    }
+    setDrawing(false);
+    setAreaDraft([]);
+    setAreaNote(null);
+    if (narrow) bringMap();
+  };
+  const addCorner = (point: LonLat) => {
+    if (!areaDraft) return;
+    if (areaDraft.length >= MAX_CORNERS) setAreaNote('many');
+    else if (edgeWouldCross(areaDraft.map(toMetres), toMetres(point))) setAreaNote('edge');
+    else {
+      setAreaDraft([...areaDraft, point]);
+      setAreaNote(null);
+    }
+  };
+  const undoCorner = () => {
+    setAreaDraft((corners) => (corners ? corners.slice(0, -1) : corners));
+    setAreaNote(null);
+  };
+  const closeArea = () => {
+    if (!areaDraft) return;
+    const problem = areaProblem(areaDraft.map(toMetres), detail.grid.cellSizeM);
+    if (problem) {
+      setAreaNote(problem);
+      return;
+    }
+    setArea(areaDraft);
+    cancelArea();
+  };
+  // A closed area brings its numbers into view: the panel scrolls to them, on a phone the page does.
+  useEffect(() => {
+    if (!area || areaDraft !== null) return;
+    const block = areaRef.current;
+    if (!block) return;
+    const behavior = prefersReducedMotion() ? 'auto' : 'smooth';
+    if (narrow) block.scrollIntoView({ behavior, block: 'start' });
+    else {
+      const panel = panelRef.current;
+      if (panel) panel.scrollTo({ top: panel.scrollTop + block.getBoundingClientRect().top - panel.getBoundingClientRect().top - 16, behavior });
+    }
+  }, [area]);
 
   const toggleDrawing = () => {
     const next = !drawing;
     setDrawing(next);
+    if (next) cancelArea();
     // On a phone the button may sit below the map: bring the map back before the finger looks for it.
-    if (next && narrow) mapFrameRef.current?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
+    if (next && narrow) bringMap();
   };
   const toggleMode = () => setMode((current) => (current === 'causes' ? 'temperature' : 'causes'));
 
@@ -254,6 +322,31 @@ export function Tool({ model, cities, onCity }: ToolProps) {
       <span className={shared ? 'pill__label pill__label--off' : 'pill__label'}>{t.share}</span>
       <span className={shared ? 'pill__label' : 'pill__label pill__label--off'}>{t.copied}</span>
     </button>
+  );
+  const areaButton = (
+    <button type="button" className="pill pill--small" aria-pressed={areaDraft !== null} aria-label={ta.toolLabel} onClick={toggleArea}>
+      {areaDraft !== null ? ta.toolOn : ta.tool}
+    </button>
+  );
+  const touch = narrow || isTouch();
+  const corners = areaDraft?.length ?? 0;
+  const areaBar = areaDraft !== null && (
+    <div className="map-draw" role="toolbar" aria-label={ta.drawBar}>
+      <p className="map-draw__status" role="status">
+        {areaNote ? ta.problem[areaNote] : corners === 0 ? ta.start(touch) : ta.more(corners, touch)}
+      </p>
+      <span className="map-draw__buttons">
+        <button type="button" className="pill pill--small pill--ink" onClick={closeArea} disabled={corners < 3}>
+          {ta.finish}
+        </button>
+        <button type="button" className="pill pill--small" onClick={undoCorner} disabled={corners === 0}>
+          {ta.undo}
+        </button>
+        <button type="button" className="pill pill--small" onClick={cancelArea}>
+          {ta.cancel}
+        </button>
+      </span>
+    </div>
   );
   const reportButton = (
     <button ref={reportButtonRef} type="button" className="pill pill--small" onClick={() => setReporting(true)}>
@@ -314,6 +407,10 @@ export function Tool({ model, cities, onCity }: ToolProps) {
           onTransectChange={setTransect}
           drawing={drawing}
           onDrawingEnd={() => setDrawing(false)}
+          area={area}
+          areaDraft={areaDraft}
+          onAreaCorner={addCorner}
+          onAreaClose={closeArea}
           place={picked?.point ?? null}
           onPick={pick}
           probe={probe?.point ?? null}
@@ -337,6 +434,7 @@ export function Tool({ model, cities, onCity }: ToolProps) {
               <button type="button" className="pill pill--small" aria-pressed={drawing} onClick={toggleDrawing}>
                 {drawing ? t.drawing : t.section}
               </button>
+              {areaButton}
               <button type="button" className="pill pill--small" aria-pressed={mode === 'causes'} onClick={toggleMode}>
                 {t.causes}
               </button>
@@ -375,7 +473,8 @@ export function Tool({ model, cities, onCity }: ToolProps) {
               {shownGround === 'cover' && cover && <CoverKey cover={cover} />}
             </div>
           )}
-          <MapHint touch={narrow || isTouch()} />
+          {areaBar}
+          <MapHint touch={touch} />
         </CityMap>
       </div>
       <div className="tool__section">
@@ -393,10 +492,23 @@ export function Tool({ model, cities, onCity }: ToolProps) {
           onProbe={setProbe}
           keys={narrow}
           onPick={(sample) => pick(sample.point)}
+          tools={!narrow && areaButton}
         />
       </div>
       <aside ref={panelRef} className="tool__panel" aria-label={t.panel}>
-        <Panel model={model} content={content} header={header} footer={footer} onPick={pick} onPlan={showPlan} planOpen={planMarks !== null || (!narrow && !planClosed)} />
+        <Panel
+          model={model}
+          content={content}
+          header={header}
+          area={
+            area && (
+              <div ref={areaRef}>
+                <AreaStats model={model} area={area} onClear={() => setArea(null)} />
+              </div>
+            )
+          }
+          footer={footer}
+          onPick={pick} onPlan={showPlan} planOpen={planMarks !== null || (!narrow && !planClosed)} />
       </aside>
       {reporting && <Report model={model} cities={cities} transect={transect} place={picked ? content : null} onClose={closeReport} />}
     </main>

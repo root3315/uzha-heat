@@ -2785,4 +2785,104 @@ summary.rest__summary:hover,
 .model-check__axis {
   fill: var(--ink);
   font: 500 10px var(--font-body);
+/* Drawing the reader's own area: one card over the top of the map, the status in words and the three actions. */
+.map-draw {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  z-index: 6;
+  display: grid;
+  gap: 8px;
+  width: max-content;
+  max-width: min(30rem, calc(100% - 220px));
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: var(--card);
+  box-shadow: 0 0 0 1px var(--line);
+  transform: translateX(-50%);
+}
+.map-draw__status {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+.map-draw__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+@media (max-width: 860px) {
+  /* On a phone the chip row holds the top; the card sits at the bottom, under the thumb. */
+  .map-draw {
+    top: auto;
+    bottom: 36px;
+    left: 10px;
+    right: 10px;
+    width: auto;
+    max-width: none;
+    transform: none;
+  }
+  .map-draw .pill {
+    min-height: 44px;
+  }
+}
+
+/* The reader's area in the panel: the factor chart's dress, three figures in a row, a small table against the city. */
+.area {
+  margin-bottom: 28px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--line);
+}
+.area__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.area__figures {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 14px;
+}
+.area__figures dt {
+  color: var(--ink-2);
+  font: 400 0.68rem/1.4 var(--font-mono);
+}
+.area__figures dd {
+  margin-top: 2px;
+  font: 700 1.25rem/1.1 var(--font-display);
+  font-stretch: 85%;
+}
+.area__none {
+  color: var(--ink-2);
+}
+.area__compare {
+  width: 100%;
+  margin-top: 8px;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+.area__compare th,
+.area__compare td {
+  padding: 4px 0;
+  text-align: right;
+  font-weight: 400;
+}
+.area__compare thead th {
+  color: var(--ink-2);
+  font: 400 0.68rem/1.4 var(--font-mono);
+}
+.area__compare tbody th {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+}
+.area__compare tbody tr + tr > * {
+  border-top: 1px solid var(--line);
+}
+.area__compare td {
+  width: 22%;
 }
