@@ -168,3 +168,62 @@ export async function renderReportMap(
     container.remove();
   }
 }
+
+/** The caption strip under a downloaded map picture: its padding and line height, CSS px. */
+const CAPTION_PAD = 10;
+const CAPTION_LINE = 16;
+
+/** One frame of a live map, copied in its render event while the drawing buffer still holds the picture. */
+function grabFrame(map: MapLibreMap): Promise<HTMLCanvasElement | null> {
+  return new Promise((resolve) => {
+    const timer = window.setTimeout(() => resolve(null), IDLE_TIMEOUT_MS);
+    map.once('render', () => {
+      window.clearTimeout(timer);
+      const source = map.getCanvas();
+      const copy = document.createElement('canvas');
+      copy.width = source.width;
+      copy.height = source.height;
+      const ctx = copy.getContext('2d');
+      if (!ctx) return resolve(null);
+      ctx.drawImage(source, 0, 0);
+      resolve(copy);
+    });
+    map.triggerRepaint();
+  });
+}
+
+/**
+ * The map as the reader sees it now, as a PNG, with a caption strip under it (one line per entry of `caption`,
+ * the first one bold). Null when the frame cannot be read.
+ */
+export async function renderMapImage(map: MapLibreMap, caption: readonly string[], tokens: MapTokens): Promise<Blob | null> {
+  const frame = await grabFrame(map);
+  if (!frame) return null;
+  const cssWidth = map.getCanvas().clientWidth || frame.width;
+  const scale = frame.width / cssWidth;
+  const strip = Math.round((CAPTION_PAD * 2 + CAPTION_LINE * caption.length) * scale);
+  const canvas = document.createElement('canvas');
+  canvas.width = frame.width;
+  canvas.height = frame.height + strip;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.drawImage(frame, 0, 0);
+  ctx.fillStyle = tokens.ground;
+  ctx.fillRect(0, frame.height, canvas.width, strip);
+  ctx.fillStyle = tokens.pencil;
+  ctx.fillRect(0, frame.height, canvas.width, Math.max(1, Math.round(scale)));
+  ctx.scale(scale, scale);
+  ctx.fillStyle = tokens.ink;
+  ctx.textBaseline = 'top';
+  caption.forEach((line, i) => {
+    ctx.font = `${i === 0 ? 600 : 400} ${i === 0 ? 12 : 10}px 'Martian Mono Variable'`;
+    ctx.fillText(line, CAPTION_PAD, frame.height / scale + CAPTION_PAD + i * CAPTION_LINE, cssWidth - CAPTION_PAD * 2);
+  });
+  return new Promise((resolve) => {
+    try {
+      canvas.toBlob(resolve, 'image/png');
+    } catch {
+      resolve(null); // a canvas tainted by a tile without CORS cannot be read
+    }
+  });
+}
