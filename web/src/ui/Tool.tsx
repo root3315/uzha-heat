@@ -17,7 +17,7 @@ import { Report } from '../report/Report';
 import { CitySwitcher } from './CitySwitcher';
 import { downloadBlob, downloadText } from './download';
 import { prefersReducedMotion, useViewport } from './hooks';
-import { readSharedArea, readSharedView, sharedViewQuery, withArea } from '../domain/shareLink';
+import { readSharedArea, readSharedLayer, readSharedView, sharedViewQuery, withArea, withLayer } from '../domain/shareLink';
 import { areaProblem, edgeWouldCross, MAX_CORNERS, type AreaProblem } from '../domain/drawnArea';
 import { AreaStats } from './AreaStats';
 import { AREA_TEXTS } from './drawnArea.texts';
@@ -26,6 +26,7 @@ import { LayerKey, LayerMenu } from './LayerSwitch';
 import { mapCaption, mapImageName } from './mapImage';
 import { Link } from './Link';
 import { useLocale } from './locale';
+import { MapBar } from './MapBar';
 import { MapHint } from './MapHint';
 import { CoverKey, GroundSwitch } from './GroundSwitch';
 import { DayNightSwipe, SwipeKeys } from './DayNightSwipe';
@@ -37,7 +38,7 @@ import { PlaceSearch } from './PlaceSearch';
 import { WeatherSummary } from './Weather';
 import { panelContent } from './panelContent';
 import { useReadout } from './readout';
-import { methodHref } from './routing';
+import { methodHref, useNavigatedSearch } from './routing';
 import { CauseKey, PeopleKey, Section } from './Section';
 import { TOOL_TEXTS } from './ui.texts';
 
@@ -107,7 +108,7 @@ export function Tool({ model, cities, onCity }: ToolProps) {
   const [reporting, setReporting] = useState(false);
   const { detail } = model;
   // What the map colours. The temperature unless the reader picks a flux or the night; the night shows once its file is in.
-  const [chosenLayer, setLayer] = useState<MapLayer>('lst');
+  const [chosenLayer, setLayer] = useState<MapLayer>(() => readSharedLayer(window.location.search) ?? 'lst');
   const night = useNight(detail.city.id);
   const cover = useLandCover(detail.city.id);
   const photo = usePhoto(detail.city.id);
@@ -180,12 +181,27 @@ export function Tool({ model, cities, onCity }: ToolProps) {
     pick(place);
   }, []);
 
+  // A link opened while this map is already up (a tour stop, Back) brings its own layer and area.
+  const navigatedSearch = useNavigatedSearch();
+  useEffect(() => {
+    const linkedLayer = readSharedLayer(navigatedSearch);
+    if (linkedLayer) chooseLayer(linkedLayer);
+    const linkedArea = readSharedArea(navigatedSearch);
+    if (!linkedArea) return;
+    setArea(linkedArea);
+    // Framed, or a few kilometres would be a speck on the whole city; on first load the map is not up yet and stays as it is.
+    mapRef.current?.frame(linkedArea);
+  }, [navigatedSearch]);
+
+  // While the menu is still being worked out the layer asked for is kept in the address, not dropped for the default.
+  const settling = physicsAvailability === 'checking' || (chosenLayer === 'night' && !night);
+  const sharedLayer = settling ? chosenLayer : layer;
   // The address always says what is on screen, so copying it from the bar shares this exact view.
   useEffect(() => {
-    const query = withArea(sharedViewQuery({ place: picked?.point ?? null, threeD, ground: shownGround, locale }), area);
+    const query = withLayer(withArea(sharedViewQuery({ place: picked?.point ?? null, threeD, ground: shownGround, locale }), area), sharedLayer);
     const url = `${window.location.pathname}${query}${window.location.hash}`;
     if (url !== `${window.location.pathname}${window.location.search}${window.location.hash}`) window.history.replaceState(window.history.state, '', url);
-  }, [picked?.point, threeD, shownGround, locale, area]);
+  }, [picked?.point, threeD, shownGround, locale, area, sharedLayer]);
 
   const [shared, setShared] = useState(false);
   const share = async () => {
@@ -399,13 +415,14 @@ export function Tool({ model, cities, onCity }: ToolProps) {
     </button>
   );
   // One row: the city on the left, sharing on the right. Back to the whole city gets a row of its own, at the left,
-  // above the place's name, rather than wrapping in under the others.
+  // above the place's name, rather than wrapping in under the others. On a phone the city is on the map's row, and
+  // sharing and the report stay here, where the row of map controls does not hide them past the screen's edge.
   const header = (
     <>
       {!narrow && switcher}
       <span className="panel__links">
-        {!narrow && shareButton}
-        {!narrow && reportButton}
+        {shareButton}
+        {reportButton}
       </span>
       {search}
       {picked && (
@@ -481,7 +498,7 @@ export function Tool({ model, cities, onCity }: ToolProps) {
           onIdle={refineName}
         >
           {narrow && (
-            <div className="map-bar" role="toolbar" aria-label={t.mapToolbar}>
+            <MapBar label={t.mapToolbar} moreLabel={t.mapToolbarMore}>
               {switcher}
               <LayerMenu menu={menu} layer={shownLayer} onChange={chooseLayer} compact />
               {swipeButton}
@@ -499,9 +516,7 @@ export function Tool({ model, cities, onCity }: ToolProps) {
               )}
               {threeDButton}
               <GroundSwitch ground={shownGround} onChange={chooseGround} hasCover={cover !== null} compact />
-              {shareButton}
-              {reportButton}
-            </div>
+            </MapBar>
           )}
           {!narrow && threeDButton}
           {!narrow && <GroundSwitch ground={shownGround} onChange={chooseGround} hasCover={cover !== null} compact={false} />}

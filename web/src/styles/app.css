@@ -354,8 +354,36 @@ select {
   overscroll-behavior-x: contain;
   scrollbar-width: none;
   pointer-events: none;
-  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent 100%);
-  mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent 100%);
+}
+/* While chips lie past the right edge, the row fades out under an arrow that scrolls it on. */
+.map-bar.has-more {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 72px), transparent calc(100% - 20px));
+  mask-image: linear-gradient(to right, #000 calc(100% - 72px), transparent calc(100% - 20px));
+}
+.map-bar__more {
+  position: absolute;
+  top: 10px;
+  right: 8px;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--card);
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 2px 8px rgba(18, 20, 23, 0.16);
+  cursor: pointer;
+}
+.map-bar__more svg {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 .map-bar::-webkit-scrollbar {
   display: none;
@@ -812,7 +840,26 @@ select {
   top: 62px;
 }
 .layer-key {
-  max-width: 330px;
+  width: 280px;
+  max-width: 100%;
+}
+/* How the layer is made: one small line that opens, so the key stays a key and leaves the city in view. */
+.layer-key__about {
+  margin-top: 6px;
+}
+.layer-key__about > summary {
+  width: fit-content;
+  color: var(--ink-2);
+  font: 400 0.66rem/1.5 var(--font-mono);
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.layer-key__about > summary:hover {
+  color: var(--ink);
+}
+.layer-key__about .layer-key__note {
+  margin-top: 4px;
 }
 .layer-key__title {
   display: flex;
@@ -1001,6 +1048,7 @@ select {
     padding: 8px 12px;
   }
   .layer-key {
+    width: auto;
     max-width: none;
   }
   /* On a phone the colours alone are the key: the map is short and the note would push them out of view. */
@@ -2393,6 +2441,12 @@ summary.rest__summary:hover,
   font: 700 1.25rem/1.05 var(--font-display);
   font-stretch: 85%;
 }
+.factors__bridge {
+  margin-top: 6px;
+  color: var(--ink-2);
+  font-size: 0.85rem;
+  text-wrap: pretty;
+}
 .factors__lead {
   margin-top: 6px;
   font-weight: 600;
@@ -3034,6 +3088,7 @@ summary.rest__summary:hover,
 .area__figures {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
   gap: 12px;
   margin-top: 14px;
 }
@@ -3137,4 +3192,45 @@ summary.rest__summary:hover,
   flex-wrap: wrap;
   gap: 6px;
   margin: 4px 0 14px;
+}
+
+/* A block the tour brings into view stops below the fixed bar, not under it. Inside the wide panel, which scrolls on
+   its own under no bar, a little air is enough. */
+.factors,
+.area,
+.area-measure,
+.tool__section,
+.model-check {
+  scroll-margin-top: calc(var(--bar-h) + 8px);
+}
+@media (min-width: 861px) {
+  .tool__panel .factors,
+  .tool__panel .area,
+  .tool__panel .area-measure {
+    scroll-margin-top: 12px;
+  }
+}
+/* While the tour's card is up: the map hint steps aside, and every page leaves room at its foot as tall as the card,
+   so what a stop shows can be scrolled clear of it. */
+.has-tour .map-hint {
+  display: none;
+}
+html.has-tour {
+  scroll-padding-bottom: var(--tour-h);
+}
+.has-tour body:not(:has(.tool)) {
+  padding-bottom: var(--tour-h);
+}
+.has-tour .tool__panel {
+  scroll-padding-bottom: var(--tour-h);
+}
+@media (min-width: 861px) {
+  .has-tour .tool__panel > .panel {
+    padding-bottom: var(--tour-h);
+  }
+}
+@media (max-width: 860px) {
+  .has-tour .tool {
+    padding-bottom: var(--tour-h);
+  }
 }

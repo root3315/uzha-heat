@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readSharedView, sharedViewQuery, withLocale } from './shareLink';
+import { readSharedLayer, readSharedView, sharedViewQuery, withLayer, withLocale } from './shareLink';
 
 describe('shared view links', () => {
   it('round-trips a place, 3D and the ground', () => {
@@ -33,5 +33,19 @@ describe('shared view links', () => {
     expect(withLocale('?place=69.24,41.3&3d=1', 'ru')).toBe('?place=69.24,41.3&3d=1&lang=ru');
     expect(withLocale('?3d=1&lang=ru', 'en')).toBe('?3d=1');
     expect(withLocale('', 'en')).toBe('');
+  });
+
+  it('carries the map layer, and the temperature leaves no trace', () => {
+    const query = withLayer('?place=69.2,41.3&lang=ru', 'kStar');
+    expect(query).toBe('?place=69.2,41.3&lang=ru&layer=kStar');
+    expect(readSharedLayer(query)).toBe('kStar');
+    expect(withLayer(query, 'lst')).toBe('?place=69.2,41.3&lang=ru');
+    expect(withLayer('', 'lst')).toBe('');
+  });
+
+  it('ignores a layer the map does not have', () => {
+    expect(readSharedLayer('?layer=moon')).toBeNull();
+    expect(readSharedLayer('?layer=')).toBeNull();
+    expect(readSharedLayer('')).toBeNull();
   });
 });

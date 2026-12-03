@@ -1,6 +1,6 @@
 import { contours } from 'd3-contour';
 import type { Feature, FeatureCollection, LineString, MultiPolygon, Polygon, Position } from 'geojson';
-import type { Field } from './field';
+import { bilinear, MIN_COVERAGE, slotToFine, type Field } from './field';
 import { slotToLonLat } from './grid';
 
 /** Stepped temperature classes: thresholds[k − 1] is the floor of class k; class 0 has no floor. */
@@ -60,7 +60,7 @@ export interface IsothermGeometry {
   /** One stacked MultiPolygon per class: class 0 is the whole data coverage, class k is everything at or above its floor. */
   bands: FeatureCollection<MultiPolygon, BandProperties>;
   lines: FeatureCollection<LineString, IsolineProperties>;
-  /** Candidate label positions along the longer isolines, evenly spaced along the line. */
+  /** Candidate label positions along the longer isolines, evenly spaced along the line, only where the fill is drawn. */
   anchors: LabelAnchor[];
   coverage: MultiPolygon;
 }
@@ -112,6 +112,10 @@ export function isothermGeometry(field: Field, levels: IsothermLevels, options: 
   const toSlot = contourToSlot(field);
   const toLonLat = (slot: Position): Position => slotToLonLat(field.grid, slot[0] ?? 0, slot[1] ?? 0);
   const generator = contours().size([field.fx, field.fy]);
+  // The surface is filled past the data's edge so the smoothing has something to lean on; lines run on into that fill,
+  // which the map paints as no data. A label there would name a line nobody sees.
+  const onData = ([gx = 0, gy = 0]: Position) =>
+    bilinear(field.coverage, field.fx, field.fy, slotToFine(field.factor, gx), slotToFine(field.factor, gy)) >= MIN_COVERAGE;
 
   const [covered] = generator.thresholds([0.5])(Array.from(field.coverage));
   const coverage: MultiPolygon = {
@@ -137,7 +141,7 @@ export function isothermGeometry(field: Field, levels: IsothermLevels, options: 
       for (const j of anchorIndices(slotRing, field.grid.cellSizeM, labelSpacingM, minLabelledRingM)) {
         const at = ring[j];
         const toward = ring[Math.min(ring.length - 1, j + LABEL_LOOKAHEAD)];
-        if (at && toward) anchors.push({ t, major, at, toward });
+        if (at && toward && onData(slotRing[j] ?? [])) anchors.push({ t, major, at, toward });
       }
     });
   });

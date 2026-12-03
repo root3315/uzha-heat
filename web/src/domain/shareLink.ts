@@ -1,5 +1,6 @@
 import { DEFAULT_LOCALE, isLocale, type Locale } from '../i18n/locale';
 import { MAX_CORNERS } from './drawnArea';
+import { MAP_LAYERS, type MapLayer } from './layers';
 import type { LonLat } from './transect';
 
 /** Five decimals: about a metre, finer than a 200 m cell needs, short enough for a link. */
@@ -73,6 +74,23 @@ export function withArea(search: string, area: readonly LonLat[] | null): string
   const params = new URLSearchParams(search);
   if (area && area.length >= 3) params.set(AREA, area.map(([lon, lat]) => `${lon.toFixed(AREA_DIGITS)},${lat.toFixed(AREA_DIGITS)}`).join('_'));
   else params.delete(AREA);
+  const query = params.toString().replace(/%2C/g, ',');
+  return query ? `?${query}` : '';
+}
+
+const LAYER = 'layer';
+
+/** `?layer=kStar` → what the map colours; null when absent or not a layer, so the temperature stays the default. */
+export function readSharedLayer(search: string): MapLayer | null {
+  const raw = new URLSearchParams(search).get(LAYER);
+  return MAP_LAYERS.includes(raw as MapLayer) ? (raw as MapLayer) : null;
+}
+
+/** Any query string with the map's layer set in it; the temperature, the default, leaves no trace. */
+export function withLayer(search: string, layer: MapLayer): string {
+  const params = new URLSearchParams(search);
+  if (layer === 'lst') params.delete(LAYER);
+  else params.set(LAYER, layer);
   const query = params.toString().replace(/%2C/g, ',');
   return query ? `?${query}` : '';
 }
