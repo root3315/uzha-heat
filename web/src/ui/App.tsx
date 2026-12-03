@@ -16,6 +16,7 @@ import { PatternDefs } from './patterns';
 import { CountryPage } from './CountryPage';
 import { aboutHref, countryHref, methodHref, navigate, redirect, toolHref, useRoute, type Route } from './routing';
 import { Tool } from './Tool';
+import { Tour } from './Tour';
 import { APP_TEXTS } from './ui.texts';
 
 const HOME = import.meta.env.BASE_URL;
@@ -184,6 +185,7 @@ export function App() {
     <>
       <PatternDefs />
       <Page cities={cities.data} route={route} />
+      <Tour />
     </>
   );
 }
