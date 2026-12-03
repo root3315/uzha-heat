@@ -278,6 +278,10 @@ select {
 .bar__nav a:hover {
   background: var(--card);
 }
+.bar__nav a[aria-current='page'] {
+  background: var(--card);
+  font-weight: 600;
+}
 @media (pointer: coarse) {
   .bar__nav a {
     min-height: 44px;
@@ -1714,6 +1718,101 @@ summary.rest__summary:hover,
 }
 .method__limits li + li {
   margin-top: 8px;
+}
+
+/* ---------- About: the method page's type, with prose in the lists and one picture ---------- */
+.about__contents ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  margin: 24px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.about__contents a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: var(--paper-2);
+  font-size: 0.86rem;
+  text-decoration: none;
+}
+.about__contents a:hover {
+  background: var(--card);
+}
+.about__part {
+  scroll-margin-top: calc(var(--bar-h) + 16px);
+}
+.about__minor {
+  margin: 32px 0 0;
+  font: 700 1.1rem/1.2 var(--font-display);
+  font-stretch: 85%;
+}
+.about__prose dd {
+  font: 400 0.95rem/1.5 var(--font-body);
+}
+.about__eq,
+.method .about__source {
+  color: var(--ink-2);
+  font: 400 0.7rem/1.5 var(--font-mono);
+}
+.method .about__source {
+  margin-top: 8px;
+}
+.about__formula code {
+  font: 400 clamp(1rem, 2.4vw, 1.3rem)/1.4 var(--font-mono);
+  color: var(--ink);
+}
+.about__figure {
+  margin: 24px 0 0;
+}
+.about__figure svg {
+  display: block;
+  width: 100%;
+  max-width: 36rem;
+  height: auto;
+}
+.about__figure figcaption {
+  margin-top: 8px;
+  color: var(--ink-2);
+  font-size: 0.82rem;
+}
+.about__ground {
+  stroke: var(--ink);
+  stroke-width: 1;
+}
+.about__building {
+  fill: var(--ink);
+  opacity: 0.82;
+}
+.about__tree {
+  fill: var(--cool);
+  opacity: 0.55;
+}
+.about__ref {
+  stroke: var(--ink-2);
+  stroke-dasharray: 3 3;
+  fill: none;
+}
+.about__curve {
+  stroke: var(--t4);
+  stroke-width: 3;
+  fill: none;
+}
+.about__step {
+  stroke: var(--hot);
+  stroke-width: 1.5;
+  fill: none;
+}
+.about__label {
+  fill: var(--ink-2);
+  font: 400 11px var(--font-mono);
+}
+.about__label--strong {
+  fill: var(--hot);
+  font-weight: 700;
 }
 
 /* ---------- Narrow screens: map, then the section, then the answer ---------- */

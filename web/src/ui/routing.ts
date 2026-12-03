@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react';
 
 /**
  * One page: `/` opens on the story, `/map/<id>` opens on the tool part of the same page for that city,
- * `/method/<id>` is the full method. Old `#/city/<id>` links still land on the tool.
+ * `/method/<id>` is the full method, `/about` (or `/about/<id>`, to return to that city's map) explains the project.
+ * Old `#/city/<id>` links still land on the tool.
  */
-export type Route = { view: 'story' | 'tool' | 'method'; cityId: string | null };
+export type Route = { view: 'story' | 'tool' | 'method' | 'about'; cityId: string | null };
 
 const BASE = import.meta.env.BASE_URL;
 
@@ -27,6 +28,7 @@ export function parseRoute(pathname: string, hash = '', base = '/'): Route {
   const cityId = id ? decodeId(id) : null;
   if (first === 'map') return { view: 'tool', cityId };
   if (first === 'method') return { view: 'method', cityId };
+  if (first === 'about') return { view: 'about', cityId };
   return { view: 'story', cityId: null };
 }
 
@@ -38,13 +40,17 @@ export function methodHref(cityId: string, base = BASE): string {
   return `${base}method/${encodeURIComponent(cityId)}`;
 }
 
+export function aboutHref(cityId: string | null, base = BASE): string {
+  return cityId ? `${base}about/${encodeURIComponent(cityId)}` : `${base}about`;
+}
+
 const NAVIGATE = 'uzha:navigate';
 
 const current = () => parseRoute(window.location.pathname, window.location.hash, BASE);
 
-/** In-page navigation: a new history entry and the route updated, no reload. */
+/** In-page navigation: a new history entry that remembers the address it came from, the route updated, no reload. */
 export function navigate(href: string): void {
-  window.history.pushState(null, '', href);
+  window.history.pushState({ from: window.location.pathname + window.location.search }, '', href);
   window.dispatchEvent(new Event(NAVIGATE));
 }
 
@@ -52,6 +58,12 @@ export function navigate(href: string): void {
 export function redirect(href: string): void {
   window.history.replaceState(null, '', href);
   window.dispatchEvent(new Event(NAVIGATE));
+}
+
+/** The page this one was opened from inside the app, or null when it was opened directly. */
+export function cameFrom(state: unknown = window.history.state, base = BASE): Route | null {
+  const from = state && typeof state === 'object' && 'from' in state ? state.from : null;
+  return typeof from === 'string' ? parseRoute(from.split('?')[0] ?? '', '', base) : null;
 }
 
 export function useRoute(): Route {
