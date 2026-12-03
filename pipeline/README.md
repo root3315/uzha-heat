@@ -280,10 +280,12 @@ PYTHONUTF8=1 python -m pipeline.seb_check --city tashkent   # or --all
 on all cells and solves; splits the city-minus-ring contrast by factor group with exact Shapley values (all 2⁸
 coalitions) on a stratified sample of 1 500 cells inside and 1 500 in the ring (even across LST quintiles, each cell
 weighted by the cells it stands for; the efficiency identity is checked per cell); runs the six scenarios on every
-eligible cell inside the outline, with a 5–95 % range over 10 parameter sets refitted on block-bootstrap resamples.
-It writes `web/public/data/physics.json` ([contract](../docs/data-contract.md)). The slow steps are cached in
+eligible cell inside the outline, with a 5–95 % range over 10 parameter sets refitted on block-bootstrap resamples;
+redoes the Shapley budget with each of those 10 parameter sets on the same cell sample, for a 5–95 % range per group,
+Other and the model gap. It writes `web/public/data/physics.json` ([contract](../docs/data-contract.md)). The slow steps are cached in
 `pipeline/cache/seb/<id>_check/`, keyed by a hash of the inputs; a first run of Tashkent takes about 16 minutes
-(cross-validation 3, Shapley 3, scenarios 10), a rerun seconds.
+(cross-validation 3, Shapley 3, scenarios 10), a rerun seconds. The 10 refit budgets add about 42 minutes (2 500 s,
+about 4 minutes each on a machine shared with other jobs), cached per refit.
 
 Then, for the place panel's "Surfaces (physics)" block:
 
@@ -310,6 +312,14 @@ Budget, inside minus ring, °C: observed +1.32 = sealing +1.97, geometry −0.84
 anthropogenic +0.20, albedo +0.03, water −0.01, storage 0.00, Other +0.48 (model gap +0.57, reference state −0.08).
 Storage is 0 by construction: each tile has the same OHM coefficients in the city and in the ring, so resetting them
 changes nothing; the material difference sits in sealing.
+
+Ranges over the 10 refits (5–95 %, parameters only): sealing [+1.85, +1.92], geometry [−0.84, −0.76], transpiration
+[−0.27, −0.27], shade [−0.26, −0.23], anthropogenic [+0.17, +0.20], albedo [+0.02, +0.03], water [−0.01, −0.01],
+storage [0, 0], Other [+0.49, +0.59], model gap [+0.57, +0.66]. Four group estimates (sealing, geometry,
+anthropogenic, albedo) and Other lie just outside their ranges: the fit on all cells sits on the rs_min bounds, where
+the refits on resampled blocks do not all go. The ranges are kept as they are (not widened to the estimate) and the
+terms are flagged in `outsideRange`. Inputs (albedo, surface fractions, weather) are not resampled, so the ranges are
+too narrow.
 The minimum stomatal resistances still sit at their lower bounds, so read the scenario ranges as
 parameter spread only, not the whole uncertainty.
 
