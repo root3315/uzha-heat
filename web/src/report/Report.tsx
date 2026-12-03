@@ -22,6 +22,7 @@ import { CityPhoto } from '../ui/CityPhoto';
 import { EnergyBlock, EnergySummary } from '../ui/Energy';
 import { DataStatus } from '../ui/DataStatus';
 import { PhysicsFactors } from '../ui/PhysicsFactors';
+import { ModelCheck } from '../ui/ModelCheck';
 import { loadPhysics } from '../data/load';
 import type { Range } from '../data/physics';
 import { assumptionTexts, orderedScenarios, scenarioLabel } from '../domain/physics';
@@ -552,6 +553,12 @@ export function Report({ model, cities, transect: current, place, onClose }: Rep
                 )}
               </div>
             )}
+          </Part>
+        )}
+
+        {cityPhysics && (
+          <Part n={++n} title={t.parts.modelCheck}>
+            <ModelCheck detail={detail} outOfFold={cityPhysics.skill.physics} />
           </Part>
         )}
 

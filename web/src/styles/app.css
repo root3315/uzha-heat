@@ -2760,3 +2760,29 @@ summary.rest__summary:hover,
 .country__panel > .factors__title {
   margin-top: 22px;
 }
+
+/* Physics against the satellite: a density square in ink, the diagonal where they agree. */
+.model-check {
+  max-width: 420px;
+  margin: 16px 0;
+}
+.model-check__frame {
+  fill: none;
+  stroke: var(--line);
+}
+.model-check__bin {
+  fill: var(--ink);
+}
+.model-check__diagonal {
+  stroke: var(--hot);
+  stroke-width: 1.2;
+  stroke-dasharray: 4 3;
+}
+.model-check__tick {
+  fill: var(--ink-2);
+  font: 400 9px var(--font-mono);
+}
+.model-check__axis {
+  fill: var(--ink);
+  font: 500 10px var(--font-body);
+}
