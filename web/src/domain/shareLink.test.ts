@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readSharedLayer, readSharedView, sharedViewQuery, withLayer, withLocale } from './shareLink';
+import { readSharedLayer, readSharedMeasure, readSharedPanels, readSharedPart, readSharedView, sharedViewQuery, withLayer, withLocale, withPanels, withPart } from './shareLink';
 
 describe('shared view links', () => {
   it('round-trips a place, 3D and the ground', () => {
@@ -47,5 +47,29 @@ describe('shared view links', () => {
     expect(readSharedLayer('?layer=moon')).toBeNull();
     expect(readSharedLayer('?layer=')).toBeNull();
     expect(readSharedLayer('')).toBeNull();
+  });
+});
+
+describe('open panels and parts in a link', () => {
+  it('round-trips the causes, the people, the swipe and the report, and leaves no trace when closed', () => {
+    const all = { causes: true, people: true, swipe: true, report: true };
+    const query = withPanels('?place=69.2,41.3', all);
+    expect(query).toBe('?place=69.2,41.3&mode=causes&people=1&swipe=1&report=1');
+    expect(readSharedPanels(query)).toEqual(all);
+    expect(withPanels(query, { causes: false, people: false, swipe: false, report: false })).toBe('?place=69.2,41.3');
+    expect(readSharedPanels('?mode=heat&people=yes')).toEqual({ causes: false, people: false, swipe: false, report: false });
+  });
+
+  it('reads a known measure only', () => {
+    expect(readSharedMeasure('?measure=cool_roofs')).toBe('cool_roofs');
+    expect(readSharedMeasure('?measure=lasers')).toBeNull();
+    expect(readSharedMeasure('')).toBeNull();
+  });
+
+  it('round-trips the country’s night; the day is the default', () => {
+    expect(withPart('?lang=ru', 'night')).toBe('?lang=ru&part=night');
+    expect(readSharedPart('?part=night')).toBe('night');
+    expect(readSharedPart('?part=noon')).toBe('day');
+    expect(withPart('?part=night', 'day')).toBe('');
   });
 });

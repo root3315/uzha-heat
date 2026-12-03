@@ -127,7 +127,7 @@ export function ExposureBlock(props: ExposureProps) {
   const { detail, inside } = props.model;
   const inHeat = useMemo(() => peopleInHeat(detail, inside), [detail, inside]);
   return (
-    <details className="whatif" open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
+    <details className="whatif exposure-block" open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary className="whatif__summary">
         <span className="whatif__title">{t.title}</span>
         <span className="whatif__hint">

@@ -3,11 +3,14 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { loadCountry, type Country, type CountryCity, type CountryImage } from '../data/country';
 import { isWeak, ranking, suhiScale, suhiStep, summary, type DayPart } from '../domain/country';
+import { crossFade } from '../map/crossFade';
+import { watchSettle } from '../map/settle';
 import { readTokens } from '../map/tokens';
+import { readSharedPart, withPart } from '../domain/shareLink';
 import { COUNTRY_TEXTS, periodWords } from './country.texts';
 import { useAsync } from './hooks';
 import { useFormats, useLocale } from './locale';
-import { navigate, toolHref } from './routing';
+import { navigate, toolHref, useNavigatedSearch } from './routing';
 
 const BASEMAP_TILES = 'https://tiles.openfreemap.org/planet';
 /** Uzbekistan with a little room, for the first view before the country file says better. */
@@ -69,6 +72,7 @@ function CountryMap({ country, part, active, onActive }: { country: Country; par
     const frame = () => map.fitBounds(UZBEKISTAN, { padding: padding(), animate: false });
     const map = new MapLibreMap({ container, style: countryStyle(country.images), bounds: UZBEKISTAN, fitBoundsOptions: { padding: padding() }, attributionControl: { compact: true }, dragRotate: false, pitchWithRotate: false });
     map.touchZoomRotate.disableRotation();
+    watchSettle(map);
     map.once('load', frame);
     const resize = new ResizeObserver(() => {
       map.resize();
@@ -87,6 +91,7 @@ function CountryMap({ country, part, active, onActive }: { country: Country; par
     const map = mapRef.current;
     if (!map) return undefined;
     const show = () => {
+      crossFade(map);
       for (const p of PARTS) if (map.getLayer(`img-${p}`)) map.setLayoutProperty(`img-${p}`, 'visibility', p === part ? 'visible' : 'none');
     };
     if (map.isStyleLoaded()) show();
@@ -218,7 +223,15 @@ export function CountryPage() {
   const t = COUNTRY_TEXTS[locale];
   const { formatDegSigned } = useFormats();
   const state = useAsync(loadCountry, []);
-  const [part, setPart] = useState<DayPart>('day');
+  // The part of the day lives in the address, so a link (or a tour stop) opens on the night.
+  const navigatedSearch = useNavigatedSearch();
+  const [part, setPart] = useState<DayPart>(() => readSharedPart(navigatedSearch));
+  useEffect(() => setPart(readSharedPart(navigatedSearch)), [navigatedSearch]);
+  useEffect(() => {
+    const { pathname, search, hash } = window.location;
+    const next = withPart(search, part);
+    if (next !== search) window.history.replaceState(window.history.state, '', `${pathname}${next}${hash}`);
+  }, [part]);
   const [active, setActive] = useState<string | null>(null);
   const country = state.status === 'ready' ? state.data : null;
   const rows = useMemo(() => (country ? ranking(country.cities, part) : []), [country, part]);

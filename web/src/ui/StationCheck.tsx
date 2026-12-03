@@ -27,7 +27,7 @@ export function StationCheck({ cityId }: { cityId: string }) {
   const name = locale === 'en' ? check.station.name : check.station.nameRu;
   const air = check.overpass.airC;
   return (
-    <>
+    <section className="station-check">
       <h2 className="method__subtitle">{t.title}</h2>
       <p>{t.intro(name, check.station.id, check.station.elevationM)}</p>
       <dl className="method__factors">
@@ -39,6 +39,6 @@ export function StationCheck({ cityId }: { cityId: string }) {
       </dl>
       {air && <p>{t.reading(formatDeg(Math.abs(air.bias)), air.bias < 0)}</p>}
       <p className="about__source">{check.source}</p>
-    </>
+    </section>
   );
 }

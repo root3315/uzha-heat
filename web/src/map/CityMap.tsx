@@ -34,6 +34,8 @@ import { MAP_TEXTS, type MapTexts } from './map.texts';
 import { formatLonLat } from '../domain/findPlace';
 import type { NamedPoint } from '../domain/placeName';
 import { namedPoints, nameFromBasemap, siteFromBasemap } from './placeNames';
+import { crossFade } from './crossFade';
+import { watchSettle } from './settle';
 import { BUILDINGS_MIN_ZOOM, GROUND_HEAT, LAYER, MAP_LINES, SOURCE, bandOpacity, buildStyle, GROUND_NO_DATA, inkColor, isolinePaint, stepColor, stepOpacity, type Ground } from './style';
 import { readTokens, type MapTokens } from './tokens';
 
@@ -55,6 +57,8 @@ export interface CityMapHandle {
   frame(points: readonly LonLat[]): void;
   /** Brings a point to the middle of the map, close enough to see its street. */
   flyTo(point: LonLat): void;
+  /** Back to the whole city, flat, as the map first opened. */
+  frameCity(): void;
   /** Places the basemap names in the tiles it has loaded, for the search. */
   places(): NamedPoint[];
   /** The MapLibre map itself, for a view that follows it (the day and night swipe); null before it is made. */
@@ -183,6 +187,10 @@ const FRAME_MARGIN = 36;
 const FRAME_MAX_ZOOM = 14;
 
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** A camera move to a place, an area or back to the city: long enough to follow where it goes, ms. */
+const CAMERA_MS = 1500;
+/** Slow out, slow in: the camera leaves and lands gently instead of stopping dead. */
+const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 
 function wasHinted(): boolean {
   try {
@@ -275,14 +283,20 @@ export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(
       map.fitBounds([Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)], {
         padding: { top: top + FRAME_MARGIN, right: right + FRAME_MARGIN, bottom: bottom + FRAME_MARGIN, left: left + FRAME_MARGIN },
         maxZoom: FRAME_MAX_ZOOM,
-        duration: reducedMotion() ? 0 : 900,
+        duration: reducedMotion() ? 0 : CAMERA_MS,
+        easing: easeInOut,
         essential: false,
       });
     },
     flyTo(point) {
       const map = mapRef.current;
       if (!map) return;
-      map.easeTo({ center: point, zoom: Math.max(map.getZoom(), FLY_ZOOM), padding: latest.current.padding, duration: reducedMotion() ? 0 : 900 });
+      map.easeTo({ center: point, zoom: Math.max(map.getZoom(), FLY_ZOOM), padding: latest.current.padding, duration: reducedMotion() ? 0 : CAMERA_MS, easing: easeInOut });
+    },
+    frameCity() {
+      const map = mapRef.current;
+      if (!map || latest.current.threeD) return;
+      map.fitBounds(boundsOf(model), { padding: latest.current.padding, duration: reducedMotion() ? 0 : CAMERA_MS, easing: easeInOut, essential: false });
     },
     places() {
       return mapRef.current ? namedPoints(mapRef.current, locale) : [];
@@ -319,6 +333,7 @@ export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(
     map.addControl(new ScaleControl({ maxWidth: 96, unit: 'metric' }), 'bottom-left');
     map.addControl(new AttributionControl({ compact: true }), 'bottom-right');
     mapRef.current = map;
+    watchSettle(map);
     // A failed basemap tile is not worth an error screen: the isotherms are local data and stay. The note shows while
     // tiles keep failing and goes once the map settles without a new error (one lost tile at one zoom is not an outage).
     let failedSinceIdle = false;
@@ -529,6 +544,11 @@ export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(
     frameRef.current?.classList.toggle('is-locked', !view.interactive);
   }, [view.interactive]);
 
+  // What the map last drew, so only a real change of layer, mode or ground dissolves, not a slider moved or a new language.
+  const shownOverlay = useRef<MapOverlay | null | undefined>(undefined);
+  const shownMode = useRef(mode);
+  const shownGround = useRef(ground);
+  const shownPeople = useRef(people);
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -536,6 +556,8 @@ export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(
     const pixels = overlay?.kind === 'pixels' ? overlay : null;
     const apply = () => {
       const show = (id: string, on: boolean) => map.getLayer(id) && map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
+      if (shownOverlay.current !== overlay) crossFade(map);
+      shownOverlay.current = overlay;
       setData(map, SOURCE.overlayBands, contours ? contours.bands : EMPTY);
       setData(map, SOURCE.overlayLines, contours ? contours.lines : EMPTY);
       setData(map, SOURCE.night, pixels ? pixels.pixels : EMPTY);
@@ -624,6 +646,8 @@ export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(
     const map = mapRef.current;
     if (!map) return;
     const apply = () => {
+      if (shownMode.current !== mode) crossFade(map);
+      shownMode.current = mode;
       map.setLayoutProperty(LAYER.causes, 'visibility', mode === 'causes' ? 'visible' : 'none');
       if (tokensRef.current) map.setPaintProperty(LAYER.bands, 'fill-opacity', bandOpacity(tokensRef.current, mode, threeD, ground));
       // Under the buildings the hatching only has to say which cause; at full strength it fights the walls.
@@ -638,6 +662,8 @@ export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(
     if (!map) return;
     const apply = () => {
       const show = (id: string, on: boolean) => map.getLayer(id) && map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
+      if (shownGround.current !== ground) crossFade(map);
+      shownGround.current = ground;
       // Our own photo goes in once asked for, under the online tiles: it shows while they load, and if they fail.
       if (photo && ground === 'satellite' && !map.getSource(SOURCE.photo)) {
         map.addSource(SOURCE.photo, { type: 'image', url: photo.url, coordinates: photo.corners });
@@ -679,6 +705,8 @@ export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(
     const map = mapRef.current;
     if (!map) return;
     const apply = () => {
+      if (shownPeople.current !== people) crossFade(map);
+      shownPeople.current = people;
       map.setLayoutProperty(LAYER.people, 'visibility', people ? 'visible' : 'none');
       map.setLayoutProperty(LAYER.facilities, 'visibility', people ? 'visible' : 'none');
     };
