@@ -131,7 +131,9 @@ export function SwipeKeys({ model, night, hour }: { model: CityModel; night: Nig
       <div className="layer-key swipe-key swipe-key--night">
         <p className="layer-key__title">{t.night}</p>
         <Steps scale={nightScale} />
-        <p className="layer-key__note">{t.coarser}</p>
+        <p className="layer-key__note">
+          {t.coarser} {t.ownScales}
+        </p>
       </div>
     </div>
   );

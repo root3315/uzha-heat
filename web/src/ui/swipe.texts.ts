@@ -13,6 +13,7 @@ export const SWIPE_TEXTS = texts(
     day: (hour: number) => `Day ~${hour}:00, Landsat 100${NBSP}m`,
     night: `Night ~01:30, MODIS 1${NBSP}km`,
     coarser: 'Night pixels are 1 km: ten times coarser than the day.',
+    ownScales: 'Each side has its own colour scale.',
   },
   {
     compare: 'Сравнить день и ночь',
@@ -21,5 +22,6 @@ export const SWIPE_TEXTS = texts(
     day: (hour) => `День ~${hour}:00, Landsat 100${NBSP}м`,
     night: `Ночь ~01:30, MODIS 1${NBSP}км`,
     coarser: 'Пиксели ночи 1 км: в десять раз крупнее дневных.',
+    ownScales: 'У каждой стороны своя шкала цвета.',
   },
 );
