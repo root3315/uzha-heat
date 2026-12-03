@@ -12,7 +12,7 @@
 3. Under the city's answer, "Where to plant first" lists five places, numbered on the map (open from the start on a wide
    screen; tap it on a phone). Each opens with its own "what if".
 
-A map of summer surface overheating in Tashkent, with the same pipeline run on Samarkand and Bukhara (each city gets its own model). For every
+A map of summer surface overheating in Tashkent, with the same pipeline run on Samarkand, Bukhara, Namangan and Andijan (each city gets its own model). For every
 200 × 200 m cell it shows how hot the surface is, which factors heat or cool that place and by how many degrees, and what
 can be done there. "What if" sliders recompute the temperature of a place with the city's own model right in the browser,
 "Where to plant first" ranks places by cooling × residents, and a 3D view colours about 660 thousand buildings
@@ -21,6 +21,20 @@ by the surface temperature under them.
 ![Landing page](docs/screenshots/00-landing.png)
 
 ## Results
+
+Per city, from the published files in `web/public/data/` (made by `python -m pipeline.readme_table`):
+
+<!-- results-table:start -->
+| City | Model R², spatial CV | Model MAE, °C | Physics R² / MAE, °C | Heat island day / night, °C (MODIS 1 km) | Landsat scenes |
+|---|---|---|---|---|---|
+| Tashkent | 0.79 | 1.3 | 0.55 / 1.9 | +3.7 / +3.9 | 15 |
+| Samarkand | 0.77 | 1.1 | — | +3.3 / +2.9 | 30 |
+| Bukhara | 0.69 | 1.4 | — | +1.9 / +2.6 | 30 |
+| Namangan | 0.85 | 1.1 | — | +4.2 / +2.9 | 27 |
+| Andijan | 0.89 | 1.0 | — | +4.8 / +2.8 | 13 |
+
+Model: XGBoost per city, 5 folds of held-out 2 km blocks. Physics: energy balance alone, out of fold, published only where R² inside the city reaches 0.4. Heat island: country view, median of urban MODIS pixels minus a rural ring 2–10 km out, about 10:30 and 01:30; the country view holds 20 cities.
+<!-- results-table:end -->
 
 Inside the city outline the surface is hotter in summer than in the ring around it:
 
@@ -134,7 +148,7 @@ up in NDVI rather than in the tree share.
   less of them. The city model recomputes the surface temperature of that place. Sliders stay within what the city already has
   (5–95 % of cells); built-up can drop by at most 25 percentage points.
 - "Where to plant first" on the city view: five places, numbered on the map; each opens with its own "what if".
-- "Share" puts the place and the 3D view into the link. "Report" builds a printable page; city data downloads as CSV or GeoJSON.
+- "Share" puts the place and the 3D view into the link. "Report" builds a printable page; city data downloads as CSV or GeoJSON, the map as it is on screen as PNG with a caption (city, layer, period, source).
 
 | Where to plant first | What if, place 1 |
 |---|---|
@@ -190,6 +204,29 @@ Measure effects come from published studies, linked in the cards.
 | Satellite photo | own Sentinel-2 L2A summer median (`pipeline.photo`) and [Esri World Imagery](https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f6a7f08febac2a9) over it | photo under the heat, on demand |
 
 All sources are open; no API keys are needed.
+
+## Reproduce
+
+One command rebuilds every published city, the country view, the checks and the site, in order, and stops at the first
+failure. Each step it prints is an ordinary command that can be rerun alone.
+
+```bash
+pip install -r pipeline/requirements-lock.txt
+python -m pipeline.all --dry-run         # print the plan, run nothing
+python -m pipeline.all                   # everything; downloads only what pipeline/cache/ lacks
+python -m pipeline.all --city andijan    # one city (repeat --city for more); no country view
+python -m pipeline.all --skip-download   # no network: refit the browser models, checks, README table, site
+python -m pipeline.all --buildings       # also the 3D buildings (large downloads)
+```
+
+Per city: map and model (`pipeline.run`), land cover, satellite photo, MODIS check, night layer; physics for Tashkent
+(`pipeline.seb_check`, `pipeline.seb_export`); then the country view, the cross-validation and planting checks, the
+pipeline tests, the table above, and `npm ci && npm test && npm run build` in `web/`. It sets `PYTHONUTF8=1` for every
+step.
+
+Cities at 200 m, as listed in `web/public/data/cities.json`: Tashkent, Samarkand, Bukhara, Namangan, Andijan. The
+country view (https://uzha.mydevbox.xyz/uzbekistan) covers 20 cities from MODIS at 1 km. A published city that
+`pipeline/uzha/cities.py` does not define is named in the plan as skipped. Live site: https://uzha.mydevbox.xyz.
 
 ## Run it
 
