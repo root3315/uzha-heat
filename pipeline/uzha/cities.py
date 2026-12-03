@@ -90,6 +90,15 @@ CITIES = {
         bbox=(59.54, 42.35, 59.68, 42.56),
         wiki_title="Нукус",
     ),
+    "urgench": City(
+        id="urgench",
+        name="Ургенч",
+        name_en="Urgench",
+        country="Узбекистан",
+        center=(60.6313, 41.5518),
+        bbox=(60.58, 41.52, 60.68, 41.59),
+        wiki_title="Ургенч",
+    ),
 }
 
 
