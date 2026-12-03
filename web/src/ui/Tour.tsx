@@ -6,7 +6,8 @@ import { DemoCursor } from './DemoCursor';
 import { demoCursor } from './demoCursorApi';
 import { prefersReducedMotion } from './hooks';
 import { useLocale } from './locale';
-import { navigate, useRoute } from './routing';
+import { cityModel } from './models';
+import { navigate, parseRoute, useRoute } from './routing';
 import { TOUR_TEXTS } from './tour.texts';
 import { runLead } from './tourLeads';
 import { prewarmTour } from './tourPrewarm';
@@ -206,6 +207,14 @@ export function Tour() {
   // Playing on its own, a pointer does what the tour does; under reduced motion there is none and it all happens at once.
   const byHand = auto && !prefersReducedMotion();
   useSettle(stop, step, byHand, () => setReadyStep(step));
+
+  // Once a stop has settled, the next stop's city starts loading behind it, so the tour never waits on a download.
+  useEffect(() => {
+    if (!ready || step === null) return;
+    const next = TOUR[step];
+    const cityId = next ? parseRoute(`/${next.path}`).cityId : null;
+    if (cityId) void cityModel(cityId).catch(() => undefined);
+  }, [ready, step]);
 
   // Once the page has settled the stop makes its move, if it has one; leaving the stop stops it.
   useEffect(() => {
