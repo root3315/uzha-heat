@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { binShade, densityGrid, fitStats } from './modelCheck';
+import { binShade, densityGrid, fitStats, scoresAgree } from './modelCheck';
 
 describe('fitStats', () => {
   it('is perfect for a model that equals the satellite', () => {
@@ -33,5 +33,20 @@ describe('densityGrid', () => {
     expect(binShade(0, 10)).toBe(0);
     expect(binShade(10, 10)).toBeCloseTo(1, 9);
     expect(binShade(1, 1000)).toBeGreaterThan(0.08);
+  });
+});
+
+describe('scoresAgree', () => {
+  // Tashkent: held out from physics.json, and every cell as this browser solves it.
+  const heldOut = { r2: 0.547, mae: 1.879, bias: 0.098 };
+
+  it('agrees when the scores read the same as shown', () => {
+    expect(scoresAgree(heldOut, { r2: 0.5455, mae: 1.871, bias: 0.142 })).toBe(true);
+  });
+
+  it('differs when any shown figure differs', () => {
+    expect(scoresAgree(heldOut, { r2: 0.61, mae: 1.871, bias: 0.142 })).toBe(false);
+    expect(scoresAgree(heldOut, { r2: 0.5455, mae: 1.7, bias: 0.142 })).toBe(false);
+    expect(scoresAgree(heldOut, { r2: 0.5455, mae: 1.871, bias: -0.2 })).toBe(false);
   });
 });

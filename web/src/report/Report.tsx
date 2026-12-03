@@ -569,7 +569,7 @@ export function Report({ model, cities, transect: current, place, onClose }: Rep
 
         {cityPhysics && (
           <Part n={++n} title={t.parts.modelCheck}>
-            <ModelCheck detail={detail} outOfFold={cityPhysics.skill.physics} />
+            <ModelCheck detail={detail} outOfFold={cityPhysics.skill.physics} fittedParams={cityPhysics.fittedParams} />
           </Part>
         )}
 

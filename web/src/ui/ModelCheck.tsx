@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { CityDetail } from '../data/contract';
 import type { Skill } from '../data/physics';
-import { binShade, densityGrid, fitStats } from '../domain/modelCheck';
+import { binShade, densityGrid, fitStats, scoresAgree } from '../domain/modelCheck';
 import { solveCityPhysics, type SolvedPhysics } from './cityPhysics';
 import { useFormats, useLocale } from './locale';
 import { MODEL_CHECK_TEXTS } from './modelCheck.texts';
@@ -10,7 +10,7 @@ const SIZE = 300;
 const PAD = { left: 40, bottom: 34, top: 8, right: 8 };
 
 /** The physics model against Landsat, every cell of the city: a density square, the 1:1 line and the numbers. */
-export function ModelCheck({ detail, outOfFold }: { detail: CityDetail; outOfFold: Skill }) {
+export function ModelCheck({ detail, outOfFold, fittedParams }: { detail: CityDetail; outOfFold: Skill; fittedParams: number | null }) {
   const locale = useLocale();
   const t = MODEL_CHECK_TEXTS[locale];
   const { formatNumber, formatDeg, formatDegSigned } = useFormats();
@@ -77,11 +77,15 @@ export function ModelCheck({ detail, outOfFold }: { detail: CityDetail; outOfFol
             <dd>{t.stats(formatNumber(outOfFold.r2, 2), formatDeg(outOfFold.mae), formatDegSigned(outOfFold.bias))}</dd>
           </div>
           <div>
-            <dt>{t.allCells(formatNumber(stats.n, 0))}</dt>
+            <dt>{t.allCells(formatNumber(stats.n, 0), formatNumber(detail.cells.lst.length, 0))}</dt>
             <dd>{t.stats(formatNumber(stats.r2, 2), formatDeg(stats.mae), formatDegSigned(stats.bias))}</dd>
           </div>
         </dl>
-        <p className="factors__note">{t.note}</p>
+        <p className="factors__note">
+          {scoresAgree(outOfFold, stats) && `${t.agree(fittedParams === null ? null : formatNumber(fittedParams, 0))} `}
+          {stats.n < detail.cells.lst.length && `${t.leftOut} `}
+          {t.note}
+        </p>
       </figcaption>
     </figure>
   );

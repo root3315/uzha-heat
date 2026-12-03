@@ -30,6 +30,7 @@ const city = {
   ],
   replicates: 10,
   interval: [5, 95],
+  params: { kb_inv: 3.2, rs_min_tree: 40, label: 'not a number' },
 };
 
 describe('parsePhysics', () => {
@@ -49,6 +50,7 @@ describe('parsePhysics', () => {
       assumptions: [{ id: 'albedo', text: 'Roofs at 0.55.' }],
     });
     expect(p?.interval).toEqual([5, 95]);
+    expect(p?.fittedParams).toBe(2);
   });
 
   it('drops malformed pieces and keeps the rest', () => {
@@ -81,6 +83,7 @@ describe('physics.json from the pipeline', () => {
     for (const city of Object.values(parsed)) {
       expect(city.fluxes).not.toBeNull();
       expect(city.scenarios).toHaveLength(6);
+      expect(city.fittedParams).toBe(8);
       const budget = city.budget;
       expect(budget?.groups).toHaveLength(8);
       const explained = (budget?.groups ?? []).reduce((sum, g) => sum + g.contribution, 0);
