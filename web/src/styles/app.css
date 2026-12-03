@@ -3140,12 +3140,54 @@ summary.rest__summary:hover,
   bottom: 18px;
   z-index: 40;
   width: min(560px, calc(100vw - 24px));
-  padding: 16px 18px 14px;
+  /* The height follows the caption (set from the content), so a longer stop grows the card instead of jumping it. */
+  height: var(--tour-card-h, auto);
+  overflow: hidden;
   border-radius: 20px;
   background: var(--ink);
   color: var(--card);
   box-shadow: 0 16px 40px rgba(18, 20, 23, 0.28);
   transform: translateX(-50%);
+  transition: height 320ms var(--ease-out);
+  animation: tour-arrive 420ms var(--ease-out) both;
+}
+.tour__inner {
+  padding: 16px 18px 16px;
+  animation: tour-step 360ms var(--ease-out) both;
+}
+@keyframes tour-arrive {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 16px);
+  }
+}
+@keyframes tour-step {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+/* Auto-play: a hairline that fills over the stop's time; it dims while the tour is held. */
+.tour__progress {
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  bottom: 7px;
+  height: 2px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--card) 16%, transparent);
+  overflow: hidden;
+}
+.tour__progress-bar {
+  display: block;
+  height: 100%;
+  background: var(--card);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: opacity var(--fast) var(--ease-out);
+}
+.tour.is-paused .tour__progress-bar {
+  opacity: 0.45;
 }
 .tour__count {
   opacity: 0.7;
@@ -3181,10 +3223,20 @@ summary.rest__summary:hover,
   background: var(--card);
   color: var(--ink);
 }
+/* What a stop shows gets a soft ink ring that swells and fades; colour stays the temperature's. */
 .is-toured {
-  outline: 3px solid var(--amber);
-  outline-offset: 4px;
-  transition: outline-color 400ms var(--ease-out);
+  animation: tour-ring 2600ms var(--ease-out) both;
+}
+@keyframes tour-ring {
+  0% {
+    box-shadow: 0 0 0 0 rgba(18, 20, 23, 0);
+  }
+  18% {
+    box-shadow: 0 0 0 4px rgba(18, 20, 23, 0.22);
+  }
+  100% {
+    box-shadow: 0 0 0 14px rgba(18, 20, 23, 0);
+  }
 }
 /* Try a measure in a drawn area: the six measures as pills that wrap, then the slider of "What if". */
 .area-measure__pick {
@@ -3200,7 +3252,8 @@ summary.rest__summary:hover,
 .area,
 .area-measure,
 .tool__section,
-.model-check {
+.model-check,
+.station-check {
   scroll-margin-top: calc(var(--bar-h) + 8px);
 }
 @media (min-width: 861px) {
@@ -3232,5 +3285,90 @@ html.has-tour {
 @media (max-width: 860px) {
   .has-tour .tool {
     padding-bottom: var(--tour-h);
+  }
+}
+
+/* ---------- Motion: nothing pops ---------- */
+
+/* A page arrives by fading up from the paper, never through a white frame. */
+.is-routed main {
+  animation: page-in 280ms var(--ease-out) both;
+}
+@keyframes page-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* The old map picture laid over the new one while it dissolves (map/crossFade.ts). */
+.map-crossfade {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+}
+
+/* Folded blocks open and close with their height, where the browser can animate to auto. */
+:root {
+  interpolate-size: allow-keywords;
+}
+details::details-content {
+  block-size: 0;
+  overflow-y: clip;
+  opacity: 0;
+  transition:
+    block-size var(--fast) var(--ease-out),
+    opacity var(--fast) var(--ease-out),
+    content-visibility var(--fast) allow-discrete;
+}
+details[open]::details-content {
+  block-size: auto;
+  opacity: 1;
+}
+/* What a folded block draws once opened rises in, rather than appearing at once. */
+.whatif__body,
+.factors__other[open] > :not(summary),
+.find__list {
+  animation: rise-in 260ms var(--ease-out) both;
+}
+/* A map key that comes with a layer, the causes or the people fades in beside it. */
+.map-legend > *,
+.swipe-keys,
+.map-draw {
+  animation: rise-in 260ms var(--ease-out) both;
+}
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+/* Every tappable row answers the pointer the way a pill does. */
+.exposure__row--button,
+.find__option,
+.country-row {
+  transition: background-color var(--fast) var(--ease-out);
+}
+.exposure__row--button:active,
+.find__option:active {
+  transform: translateY(1px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .is-routed main,
+  .tour,
+  .tour__inner,
+  .is-toured,
+  .whatif__body,
+  .factors__other[open] > :not(summary),
+  .find__list,
+  .map-legend > *,
+  .swipe-keys,
+  .map-draw {
+    animation: none;
+  }
+  .tour {
+    transition: none;
   }
 }

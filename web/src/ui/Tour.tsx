@@ -1,18 +1,40 @@
-import { useEffect, useRef, type RefObject } from 'react';
-import { TOUR, TOUR_EXIT, tourHref, tourStep, type TourStop } from '../domain/tour';
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { TOUR, TOUR_EXIT, tourAuto, tourHref, tourProgress, tourStep, type TourStop } from '../domain/tour';
+import { mapsSettled } from '../map/settle';
 import { prefersReducedMotion } from './hooks';
 import { useLocale } from './locale';
 import { navigate, useRoute } from './routing';
 import { TOUR_TEXTS } from './tour.texts';
+import { runTourScript } from './tourScripts';
 
 const BASE = import.meta.env.BASE_URL;
 const KEY = 'uzha.tour';
+const AUTO_KEY = 'uzha.tour.auto';
+
+/**
+ * What a recording of the tour reads: the step on screen, whether it plays on its own, whether the stop's page has
+ * settled (`ready`) and whether the last stop has run its course (`done`). Kept exactly so: a recorder relies on it.
+ */
+export interface TourState {
+  step: number;
+  total: number;
+  auto: boolean;
+  ready: boolean;
+  done: boolean;
+}
+
+declare global {
+  interface Window {
+    __uzhaTour?: TourState;
+  }
+}
 
 /** The step from the address, else the one remembered for this tab: the map page rewrites its query as it goes. */
 function currentStep(): number | null {
   const fromAddress = tourStep(window.location.search);
   if (fromAddress !== null) {
     window.sessionStorage.setItem(KEY, String(fromAddress));
+    window.sessionStorage.setItem(AUTO_KEY, tourAuto(window.location.search) ? '1' : '0');
     return fromAddress;
   }
   const stored = tourStep(`?tour=${window.sessionStorage.getItem(KEY) ?? ''}`);
@@ -20,36 +42,71 @@ function currentStep(): number | null {
   // Remembered only while the reader stays on that stop's page.
   return stop && window.location.pathname === `${BASE}${stop.path}` ? stored : null;
 }
-/** How long to wait for a stop's element to appear after the page changed, ms. */
-const FOCUS_WAIT_MS = 8000;
+
+const currentAuto = (): boolean => window.sessionStorage.getItem(AUTO_KEY) === '1';
+
+/** How long to wait for a stop's element and its map before calling it ready anyway, ms. */
+const SETTLE_WAIT_MS = 15000;
+/** A smooth scroll's time to land before the stop counts as on screen, ms. */
+const SCROLL_SETTLE_MS = 700;
 /** The card's distance from the bottom of the window, and a little air above it, px. */
 const CARD_GAP_PX = 30;
+/** How many times a stop's element is brought back into view when the page shifts under it. */
+const MAX_RESCROLLS = 3;
+/** How long the soft ring stays round what a stop shows, ms. */
+const RING_MS = 2600;
 
 /**
- * Scroll the stop's element into view once it exists; maps and panels mount a moment after the route changes. A block
- * of the panel lands at the top (under the fixed bar, by its scroll-margin), so the card at the bottom covers nothing
- * of it; a `<details>` the stop names is opened.
+ * Brings the stop's element into view once it exists (maps and panels mount a moment after the route changes) and
+ * reports the stop ready when it is on screen and every map has stopped moving and loading. A block of the panel lands
+ * at the top (under the fixed bar, by its scroll-margin), so the card at the bottom covers nothing of it; a `<details>`
+ * the stop names is opened.
  */
-function useFocus(stop: TourStop | null, step: number | null) {
-  const selector = stop?.focus;
-  const block = stop?.block ?? 'start';
-  const open = stop?.open ?? false;
+function useSettle(stop: TourStop | null, step: number | null, onReady: () => void) {
+  const latest = useRef(onReady);
+  latest.current = onReady;
   useEffect(() => {
-    if (!selector || step === null) return undefined;
+    if (!stop || step === null) return undefined;
     const started = performance.now();
+    let shownAt = stop.focus ? 0 : started;
     let frame = 0;
+    let ring = 0;
+    let shown: HTMLElement | null = null;
+    let rescrolls = 0;
+    const bring = (element: HTMLElement) => element.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: stop.block ?? 'start' });
     const look = () => {
-      const element = document.querySelector<HTMLElement>(selector);
-      if (element) {
-        if (open && element instanceof HTMLDetailsElement) element.open = true;
-        element.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block });
-        element.classList.add('is-toured');
-        window.setTimeout(() => element.classList.remove('is-toured'), 2400);
-      } else if (performance.now() - started < FOCUS_WAIT_MS) frame = window.requestAnimationFrame(look);
+      const now = performance.now();
+      if (!shownAt) {
+        const element = stop.focus ? document.querySelector<HTMLElement>(stop.focus) : null;
+        if (element) {
+          if (stop.open && element instanceof HTMLDetailsElement) element.open = true;
+          bring(element);
+          element.classList.add('is-toured');
+          ring = window.setTimeout(() => element.classList.remove('is-toured'), RING_MS);
+          shownAt = now;
+          shown = element;
+        }
+      }
+      // Blocks above it may still be loading and push it down after the scroll: bring it back, a few times at most.
+      if (shown && shownAt && now - shownAt >= SCROLL_SETTLE_MS && (stop.block ?? 'start') === 'start' && rescrolls < MAX_RESCROLLS) {
+        const top = shown.getBoundingClientRect().top;
+        if (top < -20 || top > window.innerHeight * 0.45) {
+          rescrolls += 1;
+          bring(shown);
+          shownAt = now;
+        }
+      }
+      const settled = shownAt > 0 && now - shownAt >= SCROLL_SETTLE_MS && mapsSettled();
+      if (settled || now - started >= SETTLE_WAIT_MS) latest.current();
+      else frame = window.requestAnimationFrame(look);
     };
-    frame = window.requestAnimationFrame(look);
-    return () => window.cancelAnimationFrame(frame);
-  }, [selector, block, open, step]);
+    // Two frames late, so a map the new route mounts has registered before the first look.
+    frame = window.requestAnimationFrame(() => (frame = window.requestAnimationFrame(look)));
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.clearTimeout(ring);
+    };
+  }, [stop, step]);
 }
 
 /**
@@ -74,62 +131,196 @@ function useCardRoom(card: RefObject<HTMLElement | null>, active: boolean) {
   }, [card, active]);
 }
 
-/** The card of the demo tour, on every page while `?tour=<n>` is in the address. */
+/** The card follows its content's height smoothly, so a longer caption grows the card rather than jumping it. */
+function useCardHeight(card: RefObject<HTMLElement | null>, inner: RefObject<HTMLElement | null>, key: string) {
+  useLayoutEffect(() => {
+    const element = card.current;
+    const content = inner.current;
+    if (!element || !content) return undefined;
+    const fit = () => element.style.setProperty('--tour-card-h', `${Math.ceil(content.getBoundingClientRect().height)}px`);
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, [card, inner, key]);
+}
+
+/** Space is the page's own on a control: typing, a button, a slider, a link. */
+const ownsSpace = (target: EventTarget | null) =>
+  target instanceof HTMLElement &&
+  (target instanceof HTMLInputElement ||
+    target instanceof HTMLTextAreaElement ||
+    target instanceof HTMLSelectElement ||
+    target.isContentEditable ||
+    target.closest('button, [role="slider"], summary, a') !== null);
+
+/** The card of the demo tour, on every page while `?tour=<n>` is in the address; `&auto=1` plays it on its own. */
 export function Tour() {
   useRoute(); // re-render on in-page navigation, so the step follows the address
   const locale = useLocale();
   const t = TOUR_TEXTS[locale];
   const step = currentStep();
-  const stop = step === null ? null : TOUR[step - 1];
+  const auto = step !== null && currentAuto();
+  const stop = step === null ? null : (TOUR[step - 1] ?? null);
   const cardRef = useRef<HTMLElement>(null);
-  useFocus(stop ?? null, step);
-  useCardRoom(cardRef, Boolean(stop));
+  const innerRef = useRef<HTMLDivElement>(null);
+  const barRef = useRef<HTMLSpanElement>(null);
+  // Which step has settled and which has ended, so a new step is never read as ready or done for one render.
+  const [readyStep, setReadyStep] = useState<number | null>(null);
+  const [endedStep, setEndedStep] = useState<number | null>(null);
+  const ready = step !== null && readyStep === step;
+  const ended = step !== null && endedStep === step;
+  // Paused by the reader: the pointer or focus on the card, or Space.
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [held, setHeld] = useState(false);
+  const paused = hovered || focused || held;
+
+  const go = (next: number) => navigate(tourHref(next, BASE, auto));
+  const finish = () => setEndedStep(step);
+
+  // A word to whoever records the tour, as each stop begins.
+  useEffect(() => {
+    // The card's buttons are new for each stop: a focus left on the last one's does not hold this one.
+    setFocused(false);
+    if (step === null || !stop) return;
+    const words = TOUR_TEXTS[locale].stops[stop.id];
+    window.dispatchEvent(new CustomEvent('uzha:tour', { detail: { step, title: words?.title ?? '', say: words?.say ?? '', startedAt: Date.now() } }));
+  }, [step]);
+
+  useSettle(stop, step, () => setReadyStep(step));
+
+  // Once the page has settled the stop makes its move, if it has one; leaving the stop stops it.
+  useEffect(() => {
+    if (!ready || !stop?.script) return undefined;
+    let alive = true;
+    runTourScript(stop.script, () => alive, t);
+    return () => {
+      alive = false;
+    };
+  }, [ready, stop]);
+
+  // Playing on its own: the bar fills over the stop's time from the moment it is ready, then the next stop comes.
+  const elapsed = useRef(0);
+  useEffect(() => {
+    elapsed.current = 0;
+    if (barRef.current) barRef.current.style.transform = 'scaleX(0)';
+  }, [step]);
+  useEffect(() => {
+    if (!auto || !ready || ended || !stop || step === null || paused) return undefined;
+    let last = performance.now();
+    let frame = 0;
+    const tick = (now: number) => {
+      elapsed.current += Math.max(0, now - last);
+      last = now;
+      const progress = tourProgress(elapsed.current, stop.durationMs);
+      if (barRef.current) barRef.current.style.transform = `scaleX(${progress})`;
+      if (progress < 1) frame = window.requestAnimationFrame(tick);
+      else if (step < TOUR.length) go(step + 1);
+      else finish();
+    };
+    frame = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(frame);
+  }, [auto, ready, ended, stop, step, paused]);
+
+  // The contract a recorder reads.
+  useEffect(() => {
+    if (step === null) delete window.__uzhaTour;
+    else window.__uzhaTour = { step, total: TOUR.length, auto, ready, done: ended };
+  }, [step, auto, ready, ended]);
 
   useEffect(() => {
     if (step === null) return undefined;
     const onKey = (event: KeyboardEvent) => {
       if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
-      if (event.key === 'ArrowRight' && step < TOUR.length) navigate(tourHref(step + 1, BASE));
-      if (event.key === 'ArrowLeft' && step > 1) navigate(tourHref(step - 1, BASE));
+      if (event.key === 'ArrowRight') {
+        if (step < TOUR.length) go(step + 1);
+        else setEndedStep(step);
+      }
+      if (event.key === 'ArrowLeft' && step > 1) go(step - 1);
+      if (event.key === ' ' && auto && !ownsSpace(event.target)) {
+        event.preventDefault();
+        setHeld((on) => !on);
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [step]);
+  }, [step, auto]);
+
+  useCardRoom(cardRef, Boolean(stop));
+  const contentKey = ended ? 'end' : String(step);
+  useCardHeight(cardRef, innerRef, contentKey);
 
   if (step === null || !stop) return null;
   const words = t.stops[stop.id];
   const leave = (path: string) => {
     window.sessionStorage.removeItem(KEY);
+    window.sessionStorage.removeItem(AUTO_KEY);
     navigate(`${BASE}${path}`);
   };
   return (
-    <aside ref={cardRef} className="tour" aria-label={t.label} aria-live="polite">
-      <p className="tour__count">
-        {t.label} · {t.of(step, TOUR.length)}
-      </p>
-      <h2 className="tour__title">{words?.title}</h2>
-      <p className="tour__say">{words?.say}</p>
-      <div className="tour__buttons">
-        <button type="button" className="pill pill--small" onClick={() => leave(stop.path)}>
-          {t.end}
-        </button>
-        <span className="tour__nav">
-          {step > 1 && (
-            <button type="button" className="pill pill--small" onClick={() => navigate(tourHref(step - 1, BASE))}>
-              {t.back}
-            </button>
-          )}
-          {step < TOUR.length ? (
-            <button type="button" className="pill pill--small pill--ink" onClick={() => navigate(tourHref(step + 1, BASE))}>
-              {t.next} →
-            </button>
-          ) : (
-            <button type="button" className="pill pill--small pill--ink" onClick={() => leave(TOUR_EXIT)}>
-              {t.openMap} →
-            </button>
-          )}
-        </span>
+    <aside
+      ref={cardRef}
+      className={auto && paused && !ended ? 'tour is-paused' : 'tour'}
+      aria-label={t.label}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      // Only a keyboard's focus holds the tour; a click's would keep it paused after the pointer has gone.
+      onFocus={(event) => setFocused(event.target.matches(':focus-visible'))}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false);
+      }}
+    >
+      <div ref={innerRef} key={contentKey} className="tour__inner" aria-live="polite">
+        {ended ? (
+          <>
+            <p className="tour__count">{t.label}</p>
+            <h2 className="tour__title">{t.doneTitle}</h2>
+            <p className="tour__say">{t.doneSay}</p>
+            <div className="tour__buttons">
+              <button type="button" className="pill pill--small" onClick={() => leave('about/tashkent')}>
+                {t.about}
+              </button>
+              <button type="button" className="pill pill--small pill--ink" onClick={() => leave(TOUR_EXIT)}>
+                {t.openMap} →
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <p className="tour__count">
+              {t.label} · {t.of(step, TOUR.length)}
+            </p>
+            <h2 className="tour__title">{words?.title}</h2>
+            <p className="tour__say">{words?.say}</p>
+            <div className="tour__buttons">
+              <button type="button" className="pill pill--small" onClick={() => leave(stop.path)}>
+                {t.end}
+              </button>
+              <span className="tour__nav">
+                {auto && (
+                  <button type="button" className="pill pill--small" aria-pressed={held} onClick={() => setHeld(!held)}>
+                    {held ? t.play : t.pause}
+                  </button>
+                )}
+                {step > 1 && (
+                  <button type="button" className="pill pill--small" onClick={() => go(step - 1)}>
+                    {t.back}
+                  </button>
+                )}
+                <button type="button" className="pill pill--small pill--ink" onClick={() => (step < TOUR.length ? go(step + 1) : setEndedStep(step))}>
+                  {t.next} →
+                </button>
+              </span>
+            </div>
+          </>
+        )}
       </div>
+      {auto && !ended && (
+        <span className="tour__progress" aria-hidden="true">
+          <span ref={barRef} className="tour__progress-bar" />
+        </span>
+      )}
     </aside>
   );
 }

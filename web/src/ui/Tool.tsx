@@ -17,7 +17,8 @@ import { Report } from '../report/Report';
 import { CitySwitcher } from './CitySwitcher';
 import { downloadBlob, downloadText } from './download';
 import { prefersReducedMotion, useViewport } from './hooks';
-import { readSharedArea, readSharedLayer, readSharedView, sharedViewQuery, withArea, withLayer } from '../domain/shareLink';
+import { readSharedArea, readSharedLayer, readSharedMeasure, readSharedPanels, readSharedView, sharedViewQuery, withArea, withLayer, withPanels } from '../domain/shareLink';
+import { useTourAction } from './tourActions';
 import { areaProblem, edgeWouldCross, MAX_CORNERS, type AreaProblem } from '../domain/drawnArea';
 import { AreaStats } from './AreaStats';
 import { AREA_TEXTS } from './drawnArea.texts';
@@ -71,8 +72,10 @@ export function Tool({ model, cities, onCity }: ToolProps) {
   const ta = AREA_TEXTS[locale];
   const [transect, setTransect] = useState<Transect>(model.defaultTransect);
   const [drawing, setDrawing] = useState(false);
-  const [mode, setMode] = useState<MapMode>('temperature');
-  const [people, setPeople] = useState(false);
+  // What a link opens besides the place: the causes, the people, the swipe, the report.
+  const [linked] = useState(() => readSharedPanels(window.location.search));
+  const [mode, setMode] = useState<MapMode>(linked.causes ? 'causes' : 'temperature');
+  const [people, setPeople] = useState(linked.people);
   const [ground, setGround] = useState<Ground>(() => readSharedView(window.location.search).ground);
   // 3D lives in the address: a reload, a shared link or the language switch keeps it; another city opens framed and flat,
   // since a 3D camera kept from the last city would land on a close-up of the new one.
@@ -105,7 +108,7 @@ export function Tool({ model, cities, onCity }: ToolProps) {
   // Why the last corner or the closing was refused, said under the drawing bar until the next try.
   const [areaNote, setAreaNote] = useState<AreaProblem | 'edge' | 'many' | null>(null);
   const areaRef = useRef<HTMLDivElement>(null);
-  const [reporting, setReporting] = useState(false);
+  const [reporting, setReporting] = useState(linked.report);
   const { detail } = model;
   // What the map colours. The temperature unless the reader picks a flux or the night; the night shows once its file is in.
   const [chosenLayer, setLayer] = useState<MapLayer>(() => readSharedLayer(window.location.search) ?? 'lst');
@@ -128,8 +131,10 @@ export function Tool({ model, cities, onCity }: ToolProps) {
     if (next === 'cover') setLayer('lst');
   };
   // Day and night side by side, cut at a bar: where the bar stands, % of the map's width; null while it is off.
-  const [swipe, setSwipe] = useState<number | null>(null);
+  const [swipe, setSwipe] = useState<number | null>(linked.swipe ? SWIPE_START : null);
   const comparing = swipe !== null && night !== null;
+  const swipeRef = useRef(swipe);
+  swipeRef.current = swipe;
   const chooseLayer = (next: MapLayer) => {
     setLayer(next);
     setSwipe(null);
@@ -181,27 +186,93 @@ export function Tool({ model, cities, onCity }: ToolProps) {
     pick(place);
   }, []);
 
-  // A link opened while this map is already up (a tour stop, Back) brings its own layer and area.
+  // A link opened while this map is already up (a tour stop, Back) brings its whole view: what it names is opened,
+  // what it leaves out is closed, and the camera moves to its place, its area, or back to the whole city.
   const navigatedSearch = useNavigatedSearch();
+  // The measure a link asks "Try a measure here" to open on.
+  const measure = readSharedMeasure(navigatedSearch);
+  const firstSearch = useRef(true);
   useEffect(() => {
+    const first = firstSearch.current;
+    firstSearch.current = false;
     const linkedLayer = readSharedLayer(navigatedSearch);
-    if (linkedLayer) chooseLayer(linkedLayer);
     const linkedArea = readSharedArea(navigatedSearch);
-    if (!linkedArea) return;
+    if (first) {
+      if (linkedLayer) chooseLayer(linkedLayer);
+      if (linkedArea) setArea(linkedArea);
+      return;
+    }
+    stopTourMoves();
+    const panels = readSharedPanels(navigatedSearch);
+    const { place: linkedPlace } = readSharedView(navigatedSearch);
+    chooseLayer(linkedLayer ?? 'lst');
+    setMode(panels.causes ? 'causes' : 'temperature');
+    setPeople(panels.people);
+    setSwipe(panels.swipe ? SWIPE_START : null);
+    setReporting(panels.report);
     setArea(linkedArea);
-    // Framed, or a few kilometres would be a speck on the whole city; on first load the map is not up yet and stays as it is.
-    mapRef.current?.frame(linkedArea);
+    cancelArea();
+    if (linkedPlace) {
+      pickedFromLink.current = true;
+      findPlace(linkedPlace);
+    } else setPicked(null);
+    // Framed, or a few kilometres would be a speck on the whole city.
+    if (linkedArea) mapRef.current?.frame(linkedArea);
+    else if (!linkedPlace) mapRef.current?.frameCity();
   }, [navigatedSearch]);
+
+  // The tour's own moves run on timers; a new address (the next stop) stops what is left of them.
+  const tourTimers = useRef<number[]>([]);
+  const later = (ms: number, run: () => void) => tourTimers.current.push(window.setTimeout(run, ms));
+  const stopTourMoves = () => {
+    tourTimers.current.forEach((timer) => window.clearTimeout(timer));
+    tourTimers.current = [];
+  };
+  useEffect(() => stopTourMoves, []);
+  // The tour draws an area corner by corner, as a reader would, and closes it.
+  useTourAction('draw', ({ corners, stepMs }) => {
+    stopTourMoves();
+    setArea(null);
+    setPicked(null);
+    setAreaDraft([]);
+    setAreaNote(null);
+    mapRef.current?.frame(corners);
+    corners.forEach((_, i) => later(stepMs * (i + 1), () => setAreaDraft(corners.slice(0, i + 1))));
+    later(stepMs * (corners.length + 1), () => {
+      setAreaDraft(null);
+      setArea(corners);
+    });
+  });
+  // And slides the day and night bar through a few stops, eased between them.
+  useTourAction('swipe', ({ to, stepMs }) => {
+    stopTourMoves();
+    let from = swipeRef.current ?? SWIPE_START;
+    to.forEach((target, i) => {
+      later(stepMs * i, () => {
+        const start = performance.now();
+        const begin = from;
+        from = target;
+        const tick = (now: number) => {
+          const k = Math.min(1, (now - start) / stepMs);
+          const eased = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
+          setSwipe((current) => (current === null ? current : begin + (target - begin) * eased));
+          if (k < 1) window.requestAnimationFrame(tick);
+        };
+        window.requestAnimationFrame(tick);
+      });
+    });
+  });
 
   // While the menu is still being worked out the layer asked for is kept in the address, not dropped for the default.
   const settling = physicsAvailability === 'checking' || (chosenLayer === 'night' && !night);
   const sharedLayer = settling ? chosenLayer : layer;
   // The address always says what is on screen, so copying it from the bar shares this exact view.
   useEffect(() => {
-    const query = withLayer(withArea(sharedViewQuery({ place: picked?.point ?? null, threeD, ground: shownGround, locale }), area), sharedLayer);
+    const panels = { causes: mode === 'causes', people, swipe: swipe !== null, report: reporting };
+    const query = withPanels(withLayer(withArea(sharedViewQuery({ place: picked?.point ?? null, threeD, ground: shownGround, locale }), area), sharedLayer), panels);
     const url = `${window.location.pathname}${query}${window.location.hash}`;
     if (url !== `${window.location.pathname}${window.location.search}${window.location.hash}`) window.history.replaceState(window.history.state, '', url);
-  }, [picked?.point, threeD, shownGround, locale, area, sharedLayer]);
+  }, [picked?.point, threeD, shownGround, locale, area, sharedLayer, mode, people, swipe !== null, reporting]);
 
   const [shared, setShared] = useState(false);
   const share = async () => {
@@ -575,7 +646,7 @@ export function Tool({ model, cities, onCity }: ToolProps) {
           area={
             area && (
               <div ref={areaRef}>
-                <AreaStats model={model} area={area} onClear={() => setArea(null)} />
+                <AreaStats model={model} area={area} measure={measure} onClear={() => setArea(null)} />
               </div>
             )
           }

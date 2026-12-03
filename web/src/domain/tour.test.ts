@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { areaProblem, selfIntersects } from './drawnArea';
-import { readSharedArea, readSharedLayer } from './shareLink';
-import { TOUR, TOUR_AREA, tourHref, tourStep } from './tour';
+import { readSharedArea, readSharedLayer, readSharedMeasure, readSharedPanels, readSharedPart, readSharedView } from './shareLink';
+import { TOUR, TOUR_AREA, TOUR_PLACE, TOUR_TOTAL_MS, tourAreaCorners, tourAuto, tourHref, tourProgress, tourStep } from './tour';
+
+const queryOf = (href: string) => `?${href.split('?')[1] ?? ''}`;
+const stepOf = (id: string) => TOUR.findIndex((stop) => stop.id === id) + 1;
 
 describe('tour', () => {
   it('reads the step from the query and refuses anything out of range', () => {
@@ -13,24 +16,58 @@ describe('tour', () => {
     expect(tourStep('')).toBeNull();
   });
 
-  it('builds the address of a stop', () => {
+  it('builds the address of a stop, playing on its own or not', () => {
     expect(tourHref(1, '/')).toBe('/uzbekistan?tour=1');
-    expect(tourHref(6, '/')).toBe('/method/tashkent?tour=6');
+    expect(tourHref(1, '/', true)).toBe('/uzbekistan?tour=1&auto=1');
+    expect(tourAuto(queryOf(tourHref(3, '/', true)))).toBe(true);
+    expect(tourAuto(queryOf(tourHref(3, '/')))).toBe(false);
+    expect(tourHref(stepOf('check'), '/')).toBe(`/method/tashkent?tour=${stepOf('check')}`);
   });
 
-  it('puts a stop’s own query before the step, and keeps the step readable', () => {
-    const layers = tourHref(4, '/uzha/');
-    expect(layers).toBe('/uzha/map/tashkent?layer=kStar&tour=4');
-    expect(readSharedLayer(layers.split('?')[1] ?? '')).toBe('kStar');
-    expect(tourStep(`?${layers.split('?')[1]}`)).toBe(4);
-    const area = tourHref(5, '/');
-    expect(readSharedLayer(`?${area.split('?')[1]}`)).toBe('lst');
-    expect(readSharedArea(`?${area.split('?')[1]}`)).toHaveLength(5);
-    expect(tourStep(`?${area.split('?')[1]}`)).toBe(5);
+  it('has a dozen or more stops with unique ids, covering the whole site', () => {
+    expect(TOUR.length).toBeGreaterThanOrEqual(12);
+    expect(new Set(TOUR.map((s) => s.id)).size).toBe(TOUR.length);
+    const paths = new Set(TOUR.map((s) => s.path.split('/')[0]));
+    expect([...paths].sort()).toEqual(['about', 'map', 'method', 'uzbekistan']);
   });
 
-  it('draws a valid area of a few kilometres for the area stop', () => {
+  it('plays on its own in about two and a half minutes, each stop 6–14 s', () => {
+    for (const stop of TOUR) {
+      expect(stop.durationMs).toBeGreaterThanOrEqual(6000);
+      expect(stop.durationMs).toBeLessThanOrEqual(14000);
+    }
+    // The stops' own time; waits for pages to settle add a second or two each, for a video under three minutes.
+    expect(TOUR_TOTAL_MS).toBeGreaterThanOrEqual(140_000);
+    expect(TOUR_TOTAL_MS).toBeLessThanOrEqual(150_000);
+  });
+
+  it('opens on each stop exactly the state it talks about', () => {
+    const at = (id: string) => queryOf(tourHref(stepOf(id), '/uzha/'));
+    expect(readSharedPart(at('country'))).toBe('day');
+    expect(readSharedPart(at('night'))).toBe('night');
+    expect(readSharedView(at('place')).place).toEqual(TOUR_PLACE.split(',').map(Number));
+    expect(readSharedPanels(at('causes')).causes).toBe(true);
+    expect(readSharedLayer(at('layers'))).toBe('kStar');
+    expect(readSharedPanels(at('swipe')).swipe).toBe(true);
+    expect(readSharedPanels(at('exposure')).people).toBe(true);
+    expect(readSharedArea(at('measure'))).toHaveLength(5);
+    expect(readSharedMeasure(at('measure'))).toBe('cool_roofs');
+    expect(readSharedPanels(at('report')).report).toBe(true);
+    // A stop says nothing of what it does not show, so moving on closes what the last one opened.
+    expect(readSharedPanels(at('physics'))).toEqual({ causes: false, people: false, swipe: false, report: false });
+    for (const stop of TOUR) expect(tourStep(at(stop.id))).toBe(stepOf(stop.id));
+  });
+
+  it('measures progress within a stop', () => {
+    expect(tourProgress(0, 10000)).toBe(0);
+    expect(tourProgress(5000, 10000)).toBe(0.5);
+    expect(tourProgress(20000, 10000)).toBe(1);
+    expect(tourProgress(-5, 10000)).toBe(0);
+  });
+
+  it('draws a valid area of a few kilometres for the area stops', () => {
     const corners = readSharedArea(`?area=${TOUR_AREA}`) ?? [];
+    expect(tourAreaCorners()).toEqual(corners);
     expect(corners.length).toBeGreaterThanOrEqual(4);
     expect(corners.length).toBeLessThanOrEqual(6);
     // Degrees to metres at Tashkent's latitude, as the drawing tool measures it.

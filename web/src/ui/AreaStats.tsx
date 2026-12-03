@@ -4,6 +4,7 @@ import { isNegligible } from '../domain/answers';
 import { causeLabel, causeWords } from '../domain/causes';
 import type { CityModel } from '../domain/cityModel';
 import { areaStats } from '../domain/drawnArea';
+import type { MeasureId } from '../domain/areaMeasures';
 import { AreaMeasure } from './AreaMeasure';
 import { AREA_TEXTS } from './drawnArea.texts';
 import { CauseIcon } from './icons';
@@ -14,7 +15,7 @@ import { directionOf, HatchSwatch } from './patterns';
 const TOP_CAUSES = 5;
 
 /** What the reader's own area holds: its cells, its temperature, its heat island against a ring, its factors and causes. */
-export function AreaStats({ model, area, onClear }: { model: CityModel; area: readonly LonLat[]; onClear(): void }) {
+export function AreaStats({ model, area, measure = null, onClear }: { model: CityModel; area: readonly LonLat[]; measure?: MeasureId | null; onClear(): void }) {
   const locale = useLocale();
   const t = AREA_TEXTS[locale];
   const { formatNumber, formatTemp, formatDegSigned, formatPercent, formatFactorValue } = useFormats();
@@ -112,7 +113,7 @@ export function AreaStats({ model, area, onClear }: { model: CityModel; area: re
           <p className="factors__note">
             {t.coverageNote} {t.surfaceNote}
           </p>
-          <AreaMeasure model={model} cells={stats.insideCells} />
+          <AreaMeasure model={model} cells={stats.insideCells} measure={measure} />
         </>
       )}
     </section>

@@ -1,4 +1,5 @@
 import { DEFAULT_LOCALE, isLocale, type Locale } from '../i18n/locale';
+import { MEASURE_IDS, type MeasureId } from './areaMeasures';
 import { MAX_CORNERS } from './drawnArea';
 import { MAP_LAYERS, type MapLayer } from './layers';
 import type { LonLat } from './transect';
@@ -91,6 +92,60 @@ export function withLayer(search: string, layer: MapLayer): string {
   const params = new URLSearchParams(search);
   if (layer === 'lst') params.delete(LAYER);
   else params.set(LAYER, layer);
+  const query = params.toString().replace(/%2C/g, ',');
+  return query ? `?${query}` : '';
+}
+
+/** What else the map page has open: the causes' hatching, the people, the day and night swipe, the report. */
+export interface SharedPanels {
+  causes: boolean;
+  people: boolean;
+  swipe: boolean;
+  report: boolean;
+}
+
+const PANEL_PARAMS: Record<keyof SharedPanels, [string, string]> = {
+  causes: ['mode', 'causes'],
+  people: ['people', '1'],
+  swipe: ['swipe', '1'],
+  report: ['report', '1'],
+};
+
+/** `?mode=causes&people=1&swipe=1&report=1` → what is open; anything else reads as closed. */
+export function readSharedPanels(search: string): SharedPanels {
+  const params = new URLSearchParams(search);
+  const on = (key: keyof SharedPanels) => params.get(PANEL_PARAMS[key][0]) === PANEL_PARAMS[key][1];
+  return { causes: on('causes'), people: on('people'), swipe: on('swipe'), report: on('report') };
+}
+
+/** Any query string with what is open set in it; what is closed leaves no trace. */
+export function withPanels(search: string, panels: SharedPanels): string {
+  const params = new URLSearchParams(search);
+  for (const key of Object.keys(PANEL_PARAMS) as (keyof SharedPanels)[]) {
+    const [name, value] = PANEL_PARAMS[key];
+    if (panels[key]) params.set(name, value);
+    else params.delete(name);
+  }
+  const query = params.toString().replace(/%2C/g, ',');
+  return query ? `?${query}` : '';
+}
+
+/** `?measure=cool_roofs` → the measure "Try a measure here" opens on; null when absent or unknown. */
+export function readSharedMeasure(search: string): MeasureId | null {
+  const raw = new URLSearchParams(search).get('measure');
+  return MEASURE_IDS.includes(raw as MeasureId) ? (raw as MeasureId) : null;
+}
+
+/** What the country page shows: `?part=night`, or the day by default. */
+export function readSharedPart(search: string): 'day' | 'night' {
+  return new URLSearchParams(search).get('part') === 'night' ? 'night' : 'day';
+}
+
+/** Any query string with the country's part of the day set in it; the day, the default, leaves no trace. */
+export function withPart(search: string, part: 'day' | 'night'): string {
+  const params = new URLSearchParams(search);
+  if (part === 'night') params.set('part', 'night');
+  else params.delete('part');
   const query = params.toString().replace(/%2C/g, ',');
   return query ? `?${query}` : '';
 }

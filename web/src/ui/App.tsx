@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CitySummary } from '../data/contract';
 import { loadCities } from '../data/load';
 import { cityName } from '../domain/dataTexts';
@@ -172,6 +172,13 @@ export function App() {
   useEffect(() => {
     window.history.scrollRestoration = 'manual';
   }, []);
+
+  // From the first move to another page on, pages fade in; the first one replaces the boot screen as it is.
+  const firstRoute = useRef(true);
+  useEffect(() => {
+    if (firstRoute.current) firstRoute.current = false;
+    else document.documentElement.classList.add('is-routed');
+  }, [route.view, route.cityId]);
 
   useLayoutEffect(() => {
     if (cities.status === 'error') endBoot();

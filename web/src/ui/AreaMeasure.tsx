@@ -13,17 +13,19 @@ import { Slider } from './WhatIf';
 
 interface BodyProps {
   model: CityModel;
+  /** The measure to start on; cool roofs when none is asked for. */
+  initial: MeasureId | null;
   cells: readonly number[];
   seb: SebCity;
   scenarios: readonly PhysicsScenario[];
 }
 
 /** The measure picked, its one setting on a slider, the three changes and what is assumed. */
-function MeasureBody({ model, cells, seb, scenarios }: BodyProps) {
+function MeasureBody({ model, cells, seb, scenarios, initial }: BodyProps) {
   const locale = useLocale();
   const t = AREA_MEASURE_TEXTS[locale];
   const { formatNumber, formatPercent } = useFormats();
-  const [measure, setMeasure] = useState<MeasureId>('cool_roofs');
+  const [measure, setMeasure] = useState<MeasureId>(initial ?? 'cool_roofs');
   const [moved, setMoved] = useState<number | null>(null);
   const scenario = scenarios.find((s) => s.id === measure);
   const dial = MEASURE_DIALS[measure];
@@ -116,21 +118,22 @@ function MeasureResult({ state }: { state: AreaMeasureState | null }) {
   );
 }
 
-function MeasureLoader({ model, cells, scenarios }: Omit<BodyProps, 'seb'>) {
+function MeasureLoader({ model, cells, scenarios, initial }: Omit<BodyProps, 'seb'>) {
   const t = AREA_MEASURE_TEXTS[useLocale()];
   const id = model.detail.city.id;
   const seb = useAsync(() => loadSeb(id), [id]);
   if (seb.status === 'loading') return <p className="whatif__status">{t.loading}</p>;
   if (seb.status === 'error') return <p className="whatif__status">{t.failed}</p>;
-  return <MeasureBody model={model} cells={cells} seb={seb.data} scenarios={scenarios} />;
+  return <MeasureBody model={model} cells={cells} seb={seb.data} scenarios={scenarios} initial={initial} />;
 }
 
 /**
  * "Try a measure here": one of the city-wide scenarios applied only to the drawn area's cells, re-solved by the physics
  * model in a worker. Offered where the city's physics is published; its inputs load the first time it is opened.
  */
-export function AreaMeasure({ model, cells }: { model: CityModel; cells: readonly number[] }) {
-  const [open, setOpen] = useState(false);
+export function AreaMeasure({ model, cells, measure = null }: { model: CityModel; cells: readonly number[]; measure?: MeasureId | null }) {
+  // A link that names a measure opens on it.
+  const [open, setOpen] = useState(measure !== null);
   const t = AREA_MEASURE_TEXTS[useLocale()];
   const physics = useAsync(loadPhysics, []);
   if (physics.status === 'loading') return null;
@@ -149,7 +152,7 @@ export function AreaMeasure({ model, cells }: { model: CityModel; cells: readonl
       </summary>
       {open && (
         <div className="whatif__body">
-          <MeasureLoader model={model} cells={cells} scenarios={city.scenarios} />
+          <MeasureLoader model={model} cells={cells} scenarios={city.scenarios} initial={measure} />
         </div>
       )}
     </details>

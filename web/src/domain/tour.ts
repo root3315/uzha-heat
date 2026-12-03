@@ -1,13 +1,17 @@
 /**
- * The demo tour: six stops for a seven-minute walk through the site, each an address and, where useful, the element
- * to bring into view. The step lives in the address (`?tour=3`), so a reload or a shared link resumes it.
+ * The demo tour: one stop per thing the site does, each an address and, where useful, the element to bring into view
+ * and a short scripted move (typing a search, opening a menu, sliding the day and night bar). The step lives in the
+ * address (`?tour=3`, `&auto=1` to play on its own), so a reload or a shared link resumes it.
  */
+
+/** A move a stop makes on its own once its page is there: what a presenter would otherwise do by hand. */
+export type TourScript = 'search' | 'other' | 'menu' | 'swipe' | 'draw' | 'slider' | 'checks';
 
 export interface TourStop {
   id: string;
   /** Path under the site's base, without the query. */
   path: string;
-  /** What the stop opens on the page, as a query without `?`: a map layer, a drawn area. */
+  /** What the stop opens on the page, as a query without `?`: a map layer, a drawn area, the causes, the report. */
   query?: string;
   /** CSS selector of what to scroll into view once the page is there. */
   focus?: string;
@@ -15,6 +19,10 @@ export interface TourStop {
   block?: 'start' | 'nearest';
   /** The element is a `<details>` the stop opens. */
   open?: boolean;
+  /** How long the stop stays when the tour plays on its own, from the moment its page has settled, ms. */
+  durationMs: number;
+  /** A move made on the page once it has settled. */
+  script?: TourScript;
 }
 
 /**
@@ -23,17 +31,36 @@ export interface TourStop {
  */
 export const TOUR_AREA = '69.1985,41.3304_69.1842,41.3226_69.1897,41.3100_69.2073,41.3100_69.2128,41.3226';
 
+/** A cell in that west, near 50 °C with some 350 residents (tashkent.json): the place the tour clicks. */
+export const TOUR_PLACE = '69.20432,41.31999';
+
+/** The area's corners, for the stop that draws it one by one. */
+export const tourAreaCorners = (): [number, number][] => TOUR_AREA.split('_').map((pair) => pair.split(',').map(Number) as [number, number]);
+
 export const TOUR: readonly TourStop[] = [
-  { id: 'country', path: 'uzbekistan' },
-  { id: 'city', path: 'map/tashkent' },
-  { id: 'physics', path: 'map/tashkent', focus: '.factors' },
-  { id: 'layers', path: 'map/tashkent', query: 'layer=kStar', focus: '.layer-key', block: 'nearest' },
-  { id: 'area', path: 'map/tashkent', query: `layer=lst&area=${TOUR_AREA}`, focus: '.area-measure', open: true },
-  { id: 'check', path: 'method/tashkent', focus: '.model-check' },
+  { id: 'country', path: 'uzbekistan', durationMs: 8000 },
+  { id: 'night', path: 'uzbekistan', query: 'part=night', focus: '.country__parts', block: 'nearest', durationMs: 7000 },
+  { id: 'city', path: 'map/tashkent', focus: '.figure', durationMs: 8000 },
+  { id: 'search', path: 'map/tashkent', focus: '.find', block: 'nearest', durationMs: 11000, script: 'search' },
+  { id: 'place', path: 'map/tashkent', query: `place=${TOUR_PLACE}`, focus: '.panel__title', durationMs: 8000 },
+  { id: 'causes', path: 'map/tashkent', query: 'mode=causes', focus: '.tool__section', block: 'nearest', durationMs: 9000 },
+  { id: 'physics', path: 'map/tashkent', focus: '.factors', durationMs: 9000, script: 'other' },
+  { id: 'layers', path: 'map/tashkent', query: 'layer=kStar', focus: '.layer-key', block: 'nearest', durationMs: 11000, script: 'menu' },
+  { id: 'swipe', path: 'map/tashkent', query: 'swipe=1', focus: '.swipe__bar', block: 'nearest', durationMs: 10000, script: 'swipe' },
+  { id: 'exposure', path: 'map/tashkent', query: 'people=1', focus: '.exposure-block', open: true, durationMs: 9000 },
+  { id: 'draw', path: 'map/tashkent', focus: '.tool__map', block: 'nearest', durationMs: 9000, script: 'draw' },
+  { id: 'measure', path: 'map/tashkent', query: `area=${TOUR_AREA}&measure=cool_roofs`, focus: '.area-measure', open: true, durationMs: 12000, script: 'slider' },
+  { id: 'export', path: 'map/tashkent', focus: '.panel__foot', durationMs: 7000 },
+  { id: 'report', path: 'map/tashkent', query: 'report=1', durationMs: 8000 },
+  { id: 'check', path: 'method/tashkent', focus: '.station-check', durationMs: 10000, script: 'checks' },
+  { id: 'about', path: 'about/tashkent', durationMs: 6000 },
 ];
 
-/** Where the last stop leaves the reader: the map, to carry on alone. */
+/** Where the end leaves the reader: the map, to carry on alone. */
 export const TOUR_EXIT = 'map/tashkent';
+
+/** The whole tour played on its own, ms: what a recording of it lasts, less the waits for pages to settle. */
+export const TOUR_TOTAL_MS = TOUR.reduce((sum, stop) => sum + stop.durationMs, 0);
 
 /** The 1-based step in a query string, or null when there is none or it is out of range. */
 export function tourStep(search: string): number | null {
@@ -43,9 +70,15 @@ export function tourStep(search: string): number | null {
   return Number.isInteger(n) && n >= 1 && n <= TOUR.length ? n : null;
 }
 
-/** The address of a step: its path, its own query, then `tour=<n>`. */
-export function tourHref(step: number, base: string): string {
+/** Whether the address asks the tour to play on its own. */
+export const tourAuto = (search: string): boolean => new URLSearchParams(search).get('auto') === '1';
+
+/** The address of a step: its path, its own query, then `tour=<n>` and, when playing on its own, `auto=1`. */
+export function tourHref(step: number, base: string, auto = false): string {
   const stop = TOUR[step - 1];
   const query = stop?.query ? `${stop.query}&` : '';
-  return `${base}${stop?.path ?? ''}?${query}tour=${step}`;
+  return `${base}${stop?.path ?? ''}?${query}tour=${step}${auto ? '&auto=1' : ''}`;
 }
+
+/** How far a stop has played, 0–1, given the time it has run and its duration. */
+export const tourProgress = (elapsedMs: number, durationMs: number): number => (durationMs > 0 ? Math.min(1, Math.max(0, elapsedMs / durationMs)) : 1);
