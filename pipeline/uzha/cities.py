@@ -72,6 +72,15 @@ CITIES = {
         bbox=(71.70, 40.33, 71.88, 40.46),
         wiki_title="Фергана",
     ),
+    "qarshi": City(
+        id="qarshi",
+        name="Карши",
+        name_en="Qarshi",
+        country="Узбекистан",
+        center=(65.8005, 38.8406),
+        bbox=(65.73, 38.79, 65.86, 38.90),
+        wiki_title="Карши",
+    ),
 }
 
 
