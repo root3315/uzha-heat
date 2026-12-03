@@ -38,6 +38,16 @@ describe('heatIslandIntensity', () => {
     expect(heatIslandIntensity(lst, mask)?.intensity).toBeCloseTo(2, 0);
   });
 
+  it('uses the mean on both sides when asked, so those cells then count', () => {
+    const inside = [...many(45), 70, 70, 70];
+    const { lst, mask } = sides(inside, many(43, 40));
+    const island = heatIslandIntensity(lst, mask, 'mean');
+    const insideMean = inside.reduce((a, b) => a + b, 0) / inside.length;
+    expect(island?.inside).toBeCloseTo(insideMean);
+    expect(island?.outside).toBeCloseTo(43);
+    expect(island?.intensity).toBeCloseTo(insideMean - 43);
+  });
+
   it('skips missing readings and refuses a side that is too small', () => {
     const { lst, mask } = sides([...many(45), Number.NaN], many(43, 10));
     expect(heatIslandIntensity(lst, mask)).toBeNull();

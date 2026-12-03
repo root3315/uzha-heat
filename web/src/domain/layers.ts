@@ -259,10 +259,10 @@ export interface ContourOverlay {
   gaps: FeatureCollection<Polygon>;
 }
 
-/** The night as MODIS gives it: one square per 1 km pixel, never smoothed. */
+/** A temperature as stored, never smoothed: the night's 1 km MODIS pixels, or the day's 200 m cells. */
 export interface PixelOverlay {
   kind: 'pixels';
-  layer: 'night';
+  layer: 'night' | 'lst';
   scale: LayerScale;
   pixels: FeatureCollection<Polygon, OverlayClass & { t: number }>;
 }
@@ -319,6 +319,47 @@ export function nightPixels(night: NightGrid): PixelOverlay {
     }
   }
   return { kind: 'pixels', layer: 'night', scale, pixels: { type: 'FeatureCollection', features } };
+}
+
+/** The day's isotherm classes as a layer scale: the palette step of each class is the class itself. */
+export function surfaceScale(levels: IsothermLevels): LayerScale {
+  return { ...levels, colours: Array.from({ length: levels.thresholds.length + 1 }, (_, k) => k), digits: 0 };
+}
+
+/**
+ * The day surface pixel by pixel (app-spec 10.1): each 200 m cell with a temperature as its own square, in the colour of
+ * its isotherm class; a cell without one is not drawn. Nothing is smoothed or filled in.
+ */
+export function surfacePixels(detail: CityDetail, levels: IsothermLevels): PixelOverlay {
+  const { lon, lat, lst } = detail.cells;
+  const [dx, dy] = detail.grid.halfSizeDeg;
+  const scale = surfaceScale(levels);
+  const features: PixelOverlay['pixels']['features'] = [];
+  lst.forEach((t, i) => {
+    if (!Number.isFinite(t)) return;
+    const x = lon[i] ?? 0;
+    const y = lat[i] ?? 0;
+    const ring = [
+      [x - dx, y - dy],
+      [x + dx, y - dy],
+      [x + dx, y + dy],
+      [x - dx, y + dy],
+      [x - dx, y - dy],
+    ];
+    const k = classOf(scale, t);
+    features.push({ type: 'Feature', properties: { k, c: scale.colours[k] ?? k, t }, geometry: { type: 'Polygon', coordinates: [ring] } });
+  });
+  return { kind: 'pixels', layer: 'lst', scale, pixels: { type: 'FeatureCollection', features } };
+}
+
+/**
+ * How a second layer is drawn over the main one (app-spec 10.3). Colour on this site means degrees: two temperature
+ * layers filled one over the other would mix into colours that mean nothing, so a colour layer over a colour layer
+ * (or over the land cover's own palette) is drawn as its class edges only, in its colours. Ink layers stay filled.
+ */
+export function topDrawing(main: MapLayer, top: MapLayer, coverGround: boolean): 'fill' | 'lines' {
+  if (isInkLayer(top)) return 'fill';
+  return !isInkLayer(main) || coverGround ? 'lines' : 'fill';
 }
 
 /** The night temperature of the pixel under a point; NaN off the grid or where MODIS has no value. */

@@ -19,6 +19,16 @@ import { PlantingPlanBlock } from '../PlantingPlan';
 import { SurfacesBlock } from '../Surfaces';
 import { WhatIfBlock } from '../WhatIf';
 import { Ramp } from './Ramp';
+import type { IslandStat } from '../../domain/stats';
+import { ANALYSIS_TEXTS } from '../analysis.texts';
+import { GroupToggles, StatSwitch } from '../AnalysisControls';
+
+/** The reader's analysis choices and how to change them; without them (the report) nothing can be changed. */
+export interface PanelAnalysis {
+  onStat(stat: IslandStat): void;
+  excluded: ReadonlySet<string>;
+  onToggle(group: string): void;
+}
 
 interface PanelProps {
   model: CityModel;
@@ -36,6 +46,34 @@ interface PanelProps {
   onPlan?: (marks: MapMark[] | null) => void;
   /** "Where to plant first" starts open: its places are on the map, or the reader has room and has not closed it. */
   planOpen?: boolean;
+  analysis?: PanelAnalysis;
+}
+
+/** The city's heat island by the chosen statistic, under the figure, with the switch between median and average. */
+function IslandLine({ content, cityLabel, onStat }: { content: PanelContent; cityLabel: string; onStat?: (stat: IslandStat) => void }) {
+  const t = ANALYSIS_TEXTS[useLocale()];
+  const { formatDegSigned, formatTemp } = useFormats();
+  const { island } = content;
+  if (!island) return null;
+  return (
+    <div className="figure__island">
+      <p className="figure__island-row">
+        <span>
+          {t.island}{' '}
+          <span className={`num num--${island.intensity >= 0 ? 'hot' : 'cool'}`}>{formatDegSigned(island.intensity)}</span>
+        </span>
+        {onStat && <StatSwitch stat={content.stat} onChange={onStat} />}
+      </p>
+      <p className="factors__note">{t.islandHow(content.stat, cityLabel, formatTemp(island.inside), formatTemp(island.outside))}</p>
+    </div>
+  );
+}
+
+/** What the factor groups left out carried, now counted as not explained. */
+function LeftOut({ leftOut }: { leftOut: NonNullable<PanelContent['leftOut']> }) {
+  const t = ANALYSIS_TEXTS[useLocale()];
+  const { formatDegSigned } = useFormats();
+  return <p className="factors__note">{t.leftStat(leftOut.labels.join(', ').toLowerCase(), formatDegSigned(leftOut.value))}</p>;
 }
 
 /** Bars share one scale, so a cause of +2° is visibly half of one of +4°. */
@@ -122,7 +160,7 @@ function AdviceBlock({ advice, expanded }: { advice: Advice; expanded: boolean }
   );
 }
 
-export function Panel({ model, content, header, footer, area, expanded = false, onPick, onPlan, planOpen = false }: PanelProps) {
+export function Panel({ model, content, header, footer, area, expanded = false, onPick, onPlan, planOpen = false, analysis }: PanelProps) {
   const { stats } = model.detail;
   const { formatNumber, formatDegSigned } = useFormats();
   const locale = useLocale();
@@ -146,6 +184,7 @@ export function Panel({ model, content, header, footer, area, expanded = false, 
           <span className="figure__caption">{content.figureCaption}</span>
         </p>
         <Ramp levels={model.levels} shares={model.shares} min={stats.lstMin} max={stats.lstMax} value={content.figure} meanMark={content.meanMark} />
+        <IslandLine content={content} cityLabel={cityName(model.detail.city, locale)} onStat={analysis?.onStat} />
       </div>
       <p className="panel__answer">
         <Phrase spans={content.answer} />
@@ -176,7 +215,11 @@ export function Panel({ model, content, header, footer, area, expanded = false, 
           {content.unexplained.label} · {formatDegSigned(content.unexplained.value)}
         </p>
       )}
-      {content.isCity && <PhysicsFactors cityId={model.detail.city.id} cityName={cityName(model.detail.city, locale)} />}
+      {content.leftOut && <LeftOut leftOut={content.leftOut} />}
+      {analysis && !expanded && <GroupToggles groups={content.causeGroups} excluded={analysis.excluded} onToggle={analysis.onToggle} />}
+      {content.isCity && (
+        <PhysicsFactors cityId={model.detail.city.id} cityName={cityName(model.detail.city, locale)} excluded={analysis?.excluded} onToggle={analysis?.onToggle} stat={content.stat} />
+      )}
       {content.whatIfCell !== null && !expanded && <SurfacesBlock detail={model.detail} cell={content.whatIfCell} />}
 
       {content.energy && (

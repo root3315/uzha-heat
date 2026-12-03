@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { INK_ALPHA, isInkLayer, isPhysicsLayer, LAYER_SPECS, legendClasses, reasonGroup, type MapLayer, type MapOverlay, type MenuGroup } from '../domain/layers';
+import { drawableLayers, INK_ALPHA, isInkLayer, isPhysicsLayer, LAYER_SPECS, legendClasses, reasonGroup, type MapLayer, type MapOverlay, type MenuGroup } from '../domain/layers';
 import type { Locale } from '../i18n/locale';
 import type { PhysicsSolve } from './cityPhysics';
+import { ANALYSIS_TEXTS } from './analysis.texts';
 import { DATA_STATUS_TEXTS } from './dataStatus.texts';
 import { LAYER_TEXTS } from './layers.texts';
 import { useFormats, useLocale } from './locale';
@@ -25,14 +26,46 @@ interface LayerMenuProps {
   compact: boolean;
   /** On a wide screen, more buttons on the same row as the layer button (the day and night swipe). */
   beside?: ReactNode;
+  /** The second layer over the main one, and how to choose it (app-spec 10.3); without `onTop` there is none. */
+  top?: MapLayer | null;
+  onTop?: (layer: MapLayer | null) => void;
+}
+
+/** "On top": any other layer that can be drawn, or nothing. A plain select, the same on a phone and on a wide screen. */
+function TopSelect({ menu, layer, top, onTop, className }: { menu: readonly MenuGroup[]; layer: MapLayer; top: MapLayer | null; onTop(layer: MapLayer | null): void; className: string }) {
+  const locale = useLocale();
+  const t = LAYER_TEXTS[locale];
+  const ta = ANALYSIS_TEXTS[locale];
+  const drawable = new Set(drawableLayers(menu));
+  return (
+    <label className={className}>
+      <span className={className === 'city-switcher' ? 'visually-hidden' : 'map-layers__heading'}>{ta.onTopLabel}</span>
+      <select value={top ?? ''} onChange={(event) => onTop((event.target.value || null) as MapLayer | null)}>
+        <option value="">{className === 'city-switcher' ? `${ta.onTop}: ${ta.nothingOnTop.toLowerCase()}` : ta.nothingOnTop}</option>
+        {menu.map((group) => (
+          <optgroup key={group.group} label={t.groups[group.group]}>
+            {group.items
+              .filter((item) => item.layer !== layer && drawable.has(item.layer))
+              .map((item) => (
+                <option key={item.layer} value={item.layer}>
+                  {className === 'city-switcher' ? `${ta.onTop}: ${t.short[item.layer]}` : t.short[item.layer]}
+                </option>
+              ))}
+          </optgroup>
+        ))}
+      </select>
+      {className === 'city-switcher' && <Chevron className="city-switcher__chevron" />}
+    </label>
+  );
 }
 
 /** Which quantity the map colours, by group (app-spec 10.2): what the satellites saw, what the model gives, the urban form. */
-export function LayerMenu({ menu, layer, onChange, compact, beside }: LayerMenuProps) {
+export function LayerMenu({ menu, layer, onChange, compact, beside, top = null, onTop }: LayerMenuProps) {
   const t = LAYER_TEXTS[useLocale()];
   if (menu.flatMap((group) => group.items).length < 2) return null;
   if (compact) {
     return (
+      <>
       <label className="city-switcher">
         <span className="visually-hidden">{t.switchLabel}</span>
         <select value={layer} onChange={(event) => onChange(event.target.value as MapLayer)}>
@@ -48,12 +81,14 @@ export function LayerMenu({ menu, layer, onChange, compact, beside }: LayerMenuP
         </select>
         <Chevron className="city-switcher__chevron" />
       </label>
+      {onTop && <TopSelect menu={menu} layer={layer} top={top} onTop={onTop} className="city-switcher" />}
+      </>
     );
   }
-  return <LayerPopover menu={menu} layer={layer} onChange={onChange} beside={beside} />;
+  return <LayerPopover menu={menu} layer={layer} onChange={onChange} beside={beside} top={top} onTop={onTop} />;
 }
 
-function LayerPopover({ menu, layer, onChange, beside }: Omit<LayerMenuProps, 'compact'>) {
+function LayerPopover({ menu, layer, onChange, beside, top = null, onTop }: Omit<LayerMenuProps, 'compact'>) {
   const t = LAYER_TEXTS[useLocale()];
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -125,6 +160,7 @@ function LayerPopover({ menu, layer, onChange, beside }: Omit<LayerMenuProps, 'c
               </fieldset>
             );
           })}
+          {onTop && <TopSelect menu={menu} layer={layer} top={top} onTop={onTop} className="map-layers__group map-layers__top" />}
         </div>
       )}
     </div>
@@ -142,6 +178,10 @@ interface LayerKeyProps {
   period: string;
   opacity: number;
   onOpacity(opacity: number): void;
+  /** The top layer's key: its buttons (swap, remove) and why it may be drawn as lines. */
+  extra?: ReactNode;
+  /** Drawn as class edges only: the swatches are lines, not fills. */
+  lines?: boolean;
 }
 
 const unitOf = (layer: MapLayer, locale: Locale): string => {
@@ -163,7 +203,7 @@ function sourceLine(layer: MapLayer, physics: PhysicsSolve, period: string, loca
  * The key of the layer on the map: its name, unit and status; its steps in their colours; how it is made and where it
  * comes from; and how strongly it is drawn. While the physics is solved it says so instead of the steps.
  */
-export function LayerKey({ layer, overlay, physics, hour, period, opacity, onOpacity }: LayerKeyProps) {
+export function LayerKey({ layer, overlay, physics, hour, period, opacity, onOpacity, extra, lines = false }: LayerKeyProps) {
   const locale = useLocale();
   const t = LAYER_TEXTS[locale];
   const { formatNumber, formatDeg } = useFormats();
@@ -182,7 +222,7 @@ export function LayerKey({ layer, overlay, physics, hour, period, opacity, onOpa
   };
   const waiting = isPhysicsLayer(layer) && physics.status !== 'ready';
   return (
-    <div className="layer-key">
+    <div className={extra ? 'layer-key layer-key--top' : 'layer-key'}>
       <p className="layer-key__title">
         {t.name[layer]}
         <span className="layer-key__unit">{unitOf(layer, locale)}</span>
@@ -198,8 +238,12 @@ export function LayerKey({ layer, overlay, physics, hour, period, opacity, onOpa
             {legendClasses(overlay.scale).map(({ colour, from, to }, k) => (
               <li key={`${colour}-${from}`} title={label(from, to)}>
                 <span
-                  className="layer-key__swatch"
-                  style={ink ? { background: 'var(--ink)', opacity: (INK_ALPHA[k] ?? 0.5) * opacity } : { background: `var(--t${colour})`, opacity: `calc(var(--o${colour}) * ${opacity})` }}
+                  className={lines ? 'layer-key__swatch layer-key__swatch--line' : 'layer-key__swatch'}
+                  style={
+                    ink
+                      ? { background: 'var(--ink)', opacity: (INK_ALPHA[k] ?? 0.5) * opacity }
+                      : { background: `var(--t${colour})`, opacity: lines ? opacity : `calc(var(--o${colour}) * ${opacity})` }
+                  }
                 />
                 <span className="layer-key__tick num">{tick(from)}</span>
               </li>
@@ -227,6 +271,7 @@ export function LayerKey({ layer, overlay, physics, hour, period, opacity, onOpa
           onChange={(event) => onOpacity(Number(event.target.value))}
         />
       </div>
+      {extra}
     </div>
   );
 }

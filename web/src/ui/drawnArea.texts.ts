@@ -36,10 +36,6 @@ export const AREA_TEXTS = texts(
     median: 'Median',
     island: 'Heat island',
     weak: (valid: number) => `Only ${valid} ${pluralEn(valid, ['cell', 'cells'])} with a temperature: the figures are weak.`,
-    islandHow: (inside: string, ring: string, cells: string) =>
-      `Median inside, ${inside}, minus the median of ${cells} cells in a ring 0.5–2${NBSP}km outside the outline, ${ring}.`,
-    islandNone: (inside: number, ring: number) =>
-      `Not stated: ${inside} ${pluralEn(inside, ['cell', 'cells'])} with a temperature inside and ${ring} in the ring 0.5–2${NBSP}km outside; at least 10 are needed on each side.`,
     unavailable: 'n/a',
     factorsTitle: 'Here and over the city',
     here: 'here',
@@ -81,9 +77,6 @@ export const AREA_TEXTS = texts(
     median: 'Медиана',
     island: 'Остров тепла',
     weak: (valid) => `С температурой только ${valid} ${pluralRu(valid, ['клетка', 'клетки', 'клеток'])}: цифры ненадёжны.`,
-    islandHow: (inside, ring, cells) => `Медиана внутри, ${inside}, минус медиана ${cells} клеток в кольце 0,5–2${NBSP}км за контуром, ${ring}.`,
-    islandNone: (inside, ring) =>
-      `Не считаем: клеток с температурой внутри ${inside}, в кольце 0,5–2${NBSP}км за контуром ${ring}; нужно хотя бы 10 с каждой стороны.`,
     unavailable: 'н/д',
     factorsTitle: 'Здесь и по городу',
     here: 'здесь',

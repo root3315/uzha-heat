@@ -10,8 +10,8 @@ export const PHYSICS_FACTOR_TEXTS = texts(
     bridge: 'The “lack of greenery” above and the sealed ground here are the same surfaces seen two ways: where the ground is sealed, nothing grows.',
     lead: (warm: string | null, warmBy: string, cool: string | null, coolBy: string) =>
       [warm && `Heats the most: ${warm.toLowerCase()}, ${warmBy}`, cool && `cools the most: ${cool.toLowerCase()}, ${coolBy}`].filter(Boolean).join('; ') + '.',
-    intro: (city: string, observed: string) =>
-      `The physics works with averages, so here the surface inside ${city} is ${observed} warmer than the ring around it; the figure at the top is a median. ` +
+    intro: (city: string, observed: string, topIsMedian: boolean) =>
+      `The physics works with averages, so here the surface inside ${city} is ${observed} warmer than the ring around it; the figure at the top is ${topIsMedian ? 'a median' : 'an average too, over the same cells'}. ` +
       'The energy-balance model splits this by physical factor (Landsat, about 11:00):',
     axisCools: '← cools',
     axisWarms: 'warms →',
@@ -47,8 +47,8 @@ export const PHYSICS_FACTOR_TEXTS = texts(
     bridge: '«Нехватка зелени» выше и запечатанная земля здесь — одни и те же поверхности с двух сторон: где земля запечатана, ничего не растёт.',
     lead: (warm, warmBy, cool, coolBy) =>
       [warm && `Сильнее всего греет ${warm.toLowerCase()}, ${warmBy}`, cool && `охлаждает ${cool.toLowerCase()}, ${coolBy}`].filter(Boolean).join('; ') + '.',
-    intro: (city, observed) =>
-      `Физика считает по средним, поэтому здесь поверхность в черте ${genitive(city)} на ${observed} теплее кольца; цифра вверху — медиана. ` +
+    intro: (city, observed, topIsMedian) =>
+      `Физика считает по средним, поэтому здесь поверхность в черте ${genitive(city)} на ${observed} теплее кольца; цифра вверху — ${topIsMedian ? 'медиана' : 'тоже среднее, по тем же клеткам'}. ` +
       'Модель энергобаланса делит эту разницу по физическим факторам (Landsat, около 11:00):',
     axisCools: '← охлаждает',
     axisWarms: 'греет →',

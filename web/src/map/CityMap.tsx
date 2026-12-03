@@ -75,6 +75,15 @@ export interface MapMark {
 
 const NO_MARKS: readonly MapMark[] = [];
 
+/** A second layer drawn over the first (app-spec 10.3). */
+export interface TopLayer {
+  overlay: MapOverlay;
+  /** Filled, or its class edges only where two palettes would mix. */
+  drawing: 'fill' | 'lines';
+  /** 0–1, on top of what the ground allows. */
+  opacity: number;
+}
+
 interface CityMapProps {
   model: CityModel;
   view: MapView;
@@ -113,6 +122,10 @@ interface CityMapProps {
   onIdle(): void;
   /** The reader's own area, closed, or null. */
   area?: readonly LonLat[] | null;
+  /** The reader's own reference area for it, in place of the ring, or null. */
+  reference?: readonly LonLat[] | null;
+  /** A second layer over the main one, or null. */
+  top?: TopLayer | null;
   /** While an area is being drawn, its corners so far (maybe none); null when no area is being drawn. */
   areaDraft?: readonly LonLat[] | null;
   /** A click put a new corner of the area being drawn. */
@@ -245,7 +258,7 @@ function setInteractive(map: MapLibreMap, markers: Marker[], on: boolean): void 
 }
 
 export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(props, ref) {
-  const { model, view, padding, transect, drawing, place, probe, found, mode, people = false, threeD = false, ground = 'map', cover = null, photo = null, marks = NO_MARKS, overlay = null, overlayOpacity = 1, area = null, areaDraft = null } = props;
+  const { model, view, padding, transect, drawing, place, probe, found, mode, people = false, threeD = false, ground = 'map', cover = null, photo = null, marks = NO_MARKS, overlay = null, overlayOpacity = 1, area = null, areaDraft = null, reference = null, top = null } = props;
   const frameRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const labelsRef = useRef<SVGSVGElement>(null);
@@ -506,6 +519,7 @@ export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(
       setData(map, SOURCE.place, pointOf(latest.current.place));
       setData(map, SOURCE.probe, pointOf(latest.current.probe));
       setData(map, SOURCE.area, areaOf(latest.current.area ?? null));
+      setData(map, SOURCE.reference, areaOf(latest.current.reference ?? null));
       drawAreaDraft();
       updateLabels();
     });
@@ -831,6 +845,38 @@ export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(
     const map = mapRef.current;
     if (map?.getSource(SOURCE.area)) setData(map, SOURCE.area, areaOf(area));
   }, [area]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (map?.getSource(SOURCE.reference)) setData(map, SOURCE.reference, areaOf(reference));
+  }, [reference]);
+
+  // The second layer: its shapes, filled or as edges; over the main layer, and under the masks while the main layer is.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const apply = () => {
+      const tokens = tokensRef.current;
+      const shapes = top ? (top.overlay.kind === 'contours' ? top.overlay.bands : top.overlay.pixels) : EMPTY;
+      setData(map, SOURCE.top, shapes);
+      const above = overlay?.kind === 'pixels' ? 'water' : LAYER.overlayGaps;
+      map.moveLayer(LAYER.topFill, above);
+      map.moveLayer(LAYER.topEdges, above);
+      map.setLayoutProperty(LAYER.topFill, 'visibility', top?.drawing === 'fill' ? 'visible' : 'none');
+      map.setLayoutProperty(LAYER.topEdges, 'visibility', top?.drawing === 'lines' ? 'visible' : 'none');
+      if (!top || !tokens) return;
+      const scale = (ground === 'satellite' ? GROUND_HEAT.satellite : 1) * top.opacity;
+      const ink = isInkLayer(top.overlay.layer);
+      map.setPaintProperty(LAYER.topFill, 'fill-color', ink ? inkColor(tokens, INK_ALPHA) : stepColor(tokens));
+      map.setPaintProperty(LAYER.topFill, 'fill-opacity', ink ? scale : stepOpacity(tokens, scale));
+      map.setPaintProperty(LAYER.topEdges, 'line-opacity', Math.min(1, top.opacity));
+    };
+    if (map.getLayer(LAYER.topFill)) apply();
+    else map.once('load', apply);
+    return () => {
+      map.off('load', apply);
+    };
+  }, [top, overlay, ground, model]);
 
   const drawingArea = areaDraft !== null;
   useEffect(() => {

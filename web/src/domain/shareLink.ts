@@ -1,7 +1,10 @@
 import { DEFAULT_LOCALE, isLocale, type Locale } from '../i18n/locale';
 import { MEASURE_IDS, type MeasureId } from './areaMeasures';
 import { MAX_CORNERS } from './drawnArea';
+import { FACTOR_GROUPS } from './factorGroups';
 import { MAP_LAYERS, type MapLayer } from './layers';
+import { GROUP_HATCH } from './physicsFactors';
+import { ISLAND_STATS, type IslandStat } from './stats';
 import type { LonLat } from './transect';
 
 /** Five decimals: about a metre, finer than a 200 m cell needs, short enough for a link. */
@@ -61,8 +64,10 @@ const AREA = 'area';
 const AREA_DIGITS = 4;
 
 /** `?area=69.2401,41.2987_69.2500,41.3000_…` → the drawn area's corners; null when absent or malformed. */
-export function readSharedArea(search: string): LonLat[] | null {
-  const raw = new URLSearchParams(search).get(AREA);
+export const readSharedArea = (search: string): LonLat[] | null => readCorners(search, AREA);
+
+function readCorners(search: string, name: string): LonLat[] | null {
+  const raw = new URLSearchParams(search).get(name);
   if (!raw) return null;
   const corners = raw.split('_').map((pair) => pair.split(',').map(Number));
   const valid = corners.every((c) => c.length === 2 && c.every(Number.isFinite) && Math.abs(c[0] ?? 0) <= 180 && Math.abs(c[1] ?? 0) <= 90);
@@ -71,10 +76,12 @@ export function readSharedArea(search: string): LonLat[] | null {
 }
 
 /** Any query string with the drawn area set in it, or taken out of it; everything else kept. */
-export function withArea(search: string, area: readonly LonLat[] | null): string {
+export const withArea = (search: string, area: readonly LonLat[] | null): string => withCorners(search, AREA, area);
+
+function withCorners(search: string, name: string, corners: readonly LonLat[] | null): string {
   const params = new URLSearchParams(search);
-  if (area && area.length >= 3) params.set(AREA, area.map(([lon, lat]) => `${lon.toFixed(AREA_DIGITS)},${lat.toFixed(AREA_DIGITS)}`).join('_'));
-  else params.delete(AREA);
+  if (corners && corners.length >= 3) params.set(name, corners.map(([lon, lat]) => `${lon.toFixed(AREA_DIGITS)},${lat.toFixed(AREA_DIGITS)}`).join('_'));
+  else params.delete(name);
   const query = params.toString().replace(/%2C/g, ',');
   return query ? `?${query}` : '';
 }
@@ -146,6 +153,54 @@ export function withPart(search: string, part: 'day' | 'night'): string {
   const params = new URLSearchParams(search);
   if (part === 'night') params.set('part', 'night');
   else params.delete('part');
+  const query = params.toString().replace(/%2C/g, ',');
+  return query ? `?${query}` : '';
+}
+
+/** How the day surface is drawn: smoothed isotherms (the default) or every 200 m cell as stored (app-spec 10.1). */
+export type SurfaceView = 'isotherms' | 'pixels';
+
+/** Factor groups that can be left out of the attribution: the statistical groups and the physics groups. */
+export const EXCLUDABLE: readonly string[] = [...FACTOR_GROUPS.map((group) => group.id), ...Object.keys(GROUP_HATCH)];
+
+/** The reader's analysis choices (app-spec 5, 10): each leaves no trace in the address while it is the default. */
+export interface SharedAnalysis {
+  /** `stat=mean`; the median by default. */
+  stat: IslandStat;
+  /** `exclude=shade,green`: factor groups left out of the attribution, in a fixed order. */
+  exclude: string[];
+  /** `view=pixels`. */
+  view: SurfaceView;
+  /** `top=kStar`: a second layer over the main one. */
+  top: MapLayer | null;
+  /** `ref=lon,lat_…`: the reader's own reference area for the drawn area's heat island, in place of the ring. */
+  reference: LonLat[] | null;
+}
+
+const REFERENCE = 'ref';
+
+export function readSharedAnalysis(search: string): SharedAnalysis {
+  const params = new URLSearchParams(search);
+  const stat = params.get('stat');
+  const listed = (params.get('exclude') ?? '').split(',');
+  const top = params.get('top');
+  return {
+    stat: ISLAND_STATS.includes(stat as IslandStat) ? (stat as IslandStat) : 'median',
+    exclude: EXCLUDABLE.filter((id) => listed.includes(id)),
+    view: params.get('view') === 'pixels' ? 'pixels' : 'isotherms',
+    top: MAP_LAYERS.includes(top as MapLayer) ? (top as MapLayer) : null,
+    reference: readCorners(search, REFERENCE),
+  };
+}
+
+/** Any query string with the analysis choices set in it; the defaults leave no trace, everything else is kept. */
+export function withAnalysis(search: string, { stat, exclude, view, top, reference }: SharedAnalysis): string {
+  const params = new URLSearchParams(withCorners(search, REFERENCE, reference));
+  const set = (name: string, value: string | null) => (value ? params.set(name, value) : params.delete(name));
+  set('stat', stat === 'median' ? null : stat);
+  set('exclude', EXCLUDABLE.filter((id) => exclude.includes(id)).join(',') || null);
+  set('view', view === 'pixels' ? view : null);
+  set('top', top);
   const query = params.toString().replace(/%2C/g, ',');
   return query ? `?${query}` : '';
 }

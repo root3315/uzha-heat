@@ -78,3 +78,40 @@ export function islandBudget(detail: CityDetail, locale: Locale, inside: readonl
   }).sort((a, b) => Math.abs(b.contribution) - Math.abs(a.contribution));
   return { observed, groups, other: observed - groups.reduce((sum, group) => sum + group.contribution, 0) };
 }
+
+/** The group a factor belongs to; null for a factor outside every group, which cannot be left out. */
+export function groupOf(key: string): FactorGroupId | null {
+  return FACTOR_GROUPS.find((group) => (group.keys as readonly string[]).includes(key))?.id ?? null;
+}
+
+/** The groups that have at least one of these factors, in the fixed order. */
+export function groupsPresent(keys: readonly string[]): FactorGroupId[] {
+  return FACTOR_GROUPS.filter((group) => group.keys.some((key) => keys.includes(key))).map((group) => group.id);
+}
+
+export interface KeptContributions {
+  /** The contributions of the factors still included. */
+  kept: Record<string, number>;
+  /** Sum of the ones left out, °C: it joins what the model leaves unexplained. */
+  left: number;
+  /** The groups left out that had a factor here. */
+  leftGroups: FactorGroupId[];
+}
+
+/**
+ * The contributions without the factor groups the reader left out (app-spec 5, 8). What they carried is not dropped:
+ * it is returned as `left`, to be counted with the unexplained part, so the parts still add up.
+ */
+export function keepContributions(contributions: Readonly<Record<string, number>>, excluded: ReadonlySet<string>): KeptContributions {
+  const kept: Record<string, number> = {};
+  const leftGroups = new Set<FactorGroupId>();
+  let left = 0;
+  for (const [key, value] of Object.entries(contributions)) {
+    const group = groupOf(key);
+    if (group && excluded.has(group)) {
+      left += value;
+      leftGroups.add(group);
+    } else kept[key] = value;
+  }
+  return { kept, left, leftGroups: FACTOR_GROUPS.map((group) => group.id).filter((id) => leftGroups.has(id)) };
+}
