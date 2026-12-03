@@ -226,6 +226,45 @@ The summer night surface temperature around the city from NASA MODIS Aqua (MYD11
 - `bounds` is [west, south, east, north] of the whole grid in degrees; `stats` are over the non-null values.
 - `period` is the Landsat period of `<id>.json` (Russian, as there); `composites` the 8-day periods found in it.
 
+## `web/public/data/country.json`, `country-day.png`, `country-night.png`
+
+Uzbekistan as a whole from MODIS 1 km: the summer surface heat island of every regional centre and a few large cities,
+by day and by night, and two pictures of the country's median summer LST. Written by `python -m pipeline.country`
+(MOD11A2 Terra for the ~10:30 day, MYD11A2 Aqua for the ~01:30 night, June–August 2023–2025, the QC rules of the
+MODIS check). Rules and thresholds are in `pipeline/uzha/country.py` and in the file's own `method` text.
+
+```json
+{
+  "format": "uzha-country-1",
+  "product": "MODIS MOD11A2/MYD11A2 v061",
+  "period": "June–August 2023–2025",
+  "method": "…", "methodRu": "…",
+  "border": "geoBoundaries gbOpen UZB ADM0 (simplified; OpenStreetMap data, ODbL), …",
+  "images": {
+    "day":   { "url": "country-day.png", "bounds": [55.99, 37.17, 73.14, 45.6], "breaks": [38, 44, 46.5, 47.5, 48.5, 50], "overpassLocal": "10:30" },
+    "night": { "url": "country-night.png", "bounds": [55.99, 37.17, 73.14, 45.6], "breaks": [16, 17, 18, 19, 20, 21], "overpassLocal": "01:30" }
+  },
+  "cities": [
+    { "id": "nukus", "name": "Нукус", "nameEn": "Nukus", "region": "Республика Каракалпакстан",
+      "regionEn": "Republic of Karakalpakstan", "center": [59.6177, 42.46], "regionalCentre": true,
+      "day": { "suhi": 1.23, "urban": 45.1, "ring": 43.9, "urbanPixels": 40, "ringPixels": 180 },
+      "night": null, "reason": "night: 3 urban pixels with valid LST (need 5)", "detail": false }
+  ]
+}
+```
+
+- The PNGs are on a plain lon/lat grid (EPSG:4326) of 0.01° pixels; `bounds` [west, south, east, north] are the
+  outer edges of the picture. Each pixel is the MODIS value at its centre (nearest, not smoothed), coloured in seven
+  classes from cold to hot: `#36697a #9cbcc0 #d9ddd7 #f1c27f #e8892b #b8461d #5a1a10`. `breaks` (°C) are the six
+  boundaries between them, equal-count quantiles of the pixels inside the country rounded to 0.5 °C; a value equal to
+  a break falls in the warmer class. Transparent outside the border and where MODIS had too few good composites.
+- `day`, `night`: median LST of the urban pixels (`urban`) and of the ring (`ring`), °C with 1 decimal; `suhi` =
+  `urban − ring` from the unrounded medians, 2 decimals; pixel counts are the pixels with a valid LST on each side.
+  Day and night are never mixed. A value is `null` when either side has fewer than 5 valid pixels, or the city has no
+  urban pixel at all; `reason` (English) then says why, prefixed with `day:` / `night:` when only one is missing.
+- `regionalCentre`: one of the 14 administrative centres (13 regions + Tashkent city). `detail`: the city has a 200 m
+  page (`<id>.json`).
+
 ## `web/public/data/landcover/<id>.png` and `<id>.json`
 
 What covers the ground, for the map's land cover view: ESA WorldCover 2021 at 10 m, reprojected to Web Mercator

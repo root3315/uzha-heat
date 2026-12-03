@@ -10,7 +10,7 @@ import rasterio
 from affine import Affine
 from pystac_client.exceptions import APIError
 from rasterio.enums import Resampling
-from rasterio.errors import WindowError
+from rasterio.errors import RasterioIOError, WindowError
 from rasterio.warp import reproject, transform_bounds
 from rasterio.windows import Window, from_bounds
 
@@ -26,6 +26,8 @@ GDAL_ENV = {
 READ_WORKERS = 6
 SEARCH_ATTEMPTS = 4
 SEARCH_RETRY_DELAY_S = 15
+READ_ATTEMPTS = 4
+READ_RETRY_DELAY_S = 10
 
 
 def search(collection: str, bbox: tuple, datetime: str = None, query: dict = None) -> list:
@@ -44,8 +46,23 @@ def search(collection: str, bbox: tuple, datetime: str = None, query: dict = Non
 def read_to_raster(href: str, raster: Raster, resampling: Resampling, nodata=None) -> np.ndarray:
     """Read the part of a COG covering `raster` and reproject it; float32, NaN where no data.
 
-    Fine source data is read through overviews (decimated) when the target is much coarser.
+    Fine source data is read through overviews (decimated) when the target is much coarser. A read that fails
+    mid-way (a truncated tile from blob storage) is retried, as GDAL's own retries cover only HTTP errors.
     """
+    for attempt in range(1, READ_ATTEMPTS + 1):
+        try:
+            if attempt == 1:
+                return _read_to_raster(href, raster, resampling, nodata)
+            # GDAL remembers a failed URL; read it again past its cache
+            with rasterio.Env(CPL_VSIL_CURL_NON_CACHED=f"/vsicurl/{href}"):
+                return _read_to_raster(href, raster, resampling, nodata)
+        except RasterioIOError:
+            if attempt == READ_ATTEMPTS:
+                raise
+            time.sleep(READ_RETRY_DELAY_S * attempt)
+
+
+def _read_to_raster(href: str, raster: Raster, resampling: Resampling, nodata=None) -> np.ndarray:
     out = np.full(raster.shape, np.nan, dtype=np.float32)
     with rasterio.Env(**GDAL_ENV), rasterio.open(href) as src:
         src_nodata = src.nodata if nodata is None else nodata
