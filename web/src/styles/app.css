@@ -3325,6 +3325,91 @@ html.has-tour {
   pointer-events: none;
 }
 
+/* The scan over the map while a layer is worked out, and the reveal that follows (map/layerScan.ts): a soft ink trail
+   behind a thin paper-coloured line with an ink thread at its side, the trail always behind in the direction of travel. */
+.map-scan {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.map-scan__trail {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: clamp(56px, 14%, 140px);
+  will-change: transform, opacity;
+  background: linear-gradient(90deg, rgba(18, 20, 23, 0) 0%, rgba(18, 20, 23, 0.06) 50%, rgba(18, 20, 23, 0.17) 100%);
+}
+.map-scan__trail.is-back {
+  background: linear-gradient(270deg, rgba(18, 20, 23, 0) 0%, rgba(18, 20, 23, 0.06) 50%, rgba(18, 20, 23, 0.17) 100%);
+}
+/* The line itself, paper-coloured, at the leading edge. */
+.map-scan__trail::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 2px;
+  background: linear-gradient(180deg, rgba(247, 248, 246, 0.2), rgba(247, 248, 246, 0.95) 25%, rgba(247, 248, 246, 0.95) 75%, rgba(247, 248, 246, 0.2));
+  box-shadow: 0 0 8px rgba(247, 248, 246, 0.4);
+}
+/* An ink thread beside it on the trail's side, so the line holds on pale ground too. */
+.map-scan__trail::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 2px;
+  width: 1px;
+  background: rgba(18, 20, 23, 0.35);
+}
+.map-scan__trail.is-back::after {
+  right: auto;
+  left: 0;
+}
+.map-scan__trail.is-back::before {
+  right: auto;
+  left: 2px;
+}
+/* While the chosen layer is worked out, the chip says so, quietly, once the work has taken a moment. */
+.map-layers__status {
+  overflow: hidden;
+  max-width: 260px;
+  color: var(--ink-2);
+  font: 400 12px/1 var(--font-mono);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  animation: map-layers-status-in 250ms ease-out 300ms both;
+}
+@keyframes map-layers-status-in {
+  from {
+    max-width: 0;
+    opacity: 0;
+  }
+}
+@media (max-width: 860px) {
+  .map-layers__status {
+    font-size: 11px;
+  }
+}
+/* A layer's key comes in with its layer, after the reveal. */
+.map-legend .layer-key {
+  animation: layer-key-in 200ms ease-out both;
+}
+@keyframes layer-key-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .map-layers__status {
+    animation: none;
+  }
+}
+
 /* Folded blocks open and close with their height, where the browser can animate to auto. */
 :root {
   interpolate-size: allow-keywords;

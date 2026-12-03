@@ -29,6 +29,17 @@ interface LayerMenuProps {
   /** The second layer over the main one, and how to choose it (app-spec 10.3); without `onTop` there is none. */
   top?: MapLayer | null;
   onTop?: (layer: MapLayer | null) => void;
+  /** While the chosen layer is worked out, how far it has got ("· computing 60 %"); null otherwise. */
+  status?: string | null;
+}
+
+/** The chip's quiet status while its layer is worked out; it shows only once the work has taken a moment. */
+function LayerStatus({ status }: { status: string | null }) {
+  return (
+    <span className="map-layers__status" aria-live="polite">
+      {status}
+    </span>
+  );
 }
 
 /** "On top": any other layer that can be drawn, or nothing. A plain select, the same on a phone and on a wide screen. */
@@ -60,7 +71,7 @@ function TopSelect({ menu, layer, top, onTop, className }: { menu: readonly Menu
 }
 
 /** Which quantity the map colours, by group (app-spec 10.2): what the satellites saw, what the model gives, the urban form. */
-export function LayerMenu({ menu, layer, onChange, compact, beside, top = null, onTop }: LayerMenuProps) {
+export function LayerMenu({ menu, layer, onChange, compact, beside, top = null, onTop, status = null }: LayerMenuProps) {
   const t = LAYER_TEXTS[useLocale()];
   if (menu.flatMap((group) => group.items).length < 2) return null;
   if (compact) {
@@ -81,14 +92,15 @@ export function LayerMenu({ menu, layer, onChange, compact, beside, top = null, 
         </select>
         <Chevron className="city-switcher__chevron" />
       </label>
+      {status && <LayerStatus status={status} />}
       {onTop && <TopSelect menu={menu} layer={layer} top={top} onTop={onTop} className="city-switcher" />}
       </>
     );
   }
-  return <LayerPopover menu={menu} layer={layer} onChange={onChange} beside={beside} top={top} onTop={onTop} />;
+  return <LayerPopover menu={menu} layer={layer} onChange={onChange} beside={beside} top={top} onTop={onTop} status={status} />;
 }
 
-function LayerPopover({ menu, layer, onChange, beside, top = null, onTop }: Omit<LayerMenuProps, 'compact'>) {
+function LayerPopover({ menu, layer, onChange, beside, top = null, onTop, status = null }: Omit<LayerMenuProps, 'compact'>) {
   const t = LAYER_TEXTS[useLocale()];
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -128,6 +140,7 @@ function LayerPopover({ menu, layer, onChange, beside, top = null, onTop }: Omit
         >
           <span className="map-layers__label">{t.menuButton}</span>
           {t.short[layer]}
+          {status && <LayerStatus status={status} />}
           <Chevron className="map-layers__chevron" />
         </button>
         {beside}

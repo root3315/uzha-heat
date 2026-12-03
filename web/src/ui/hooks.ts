@@ -25,6 +25,13 @@ export function useAsync<T>(load: () => Promise<T>, deps: readonly unknown[]): A
   return sameDeps(state.deps, deps) ? state.value : { status: 'loading' };
 }
 
+/** The value as it was when `holding` began, for as long as it holds; the value itself otherwise. */
+export function useHeldWhile<T>(value: T, holding: boolean): T {
+  const [held, setHeld] = useState(value);
+  if (!holding && held !== value) setHeld(value);
+  return holding ? held : value;
+}
+
 /** Width of an element in CSS px, kept current with a ResizeObserver; for SVG drawn at true size. */
 export function useWidth<T extends Element>(fallback: number): [RefObject<T>, number] {
   const ref = useRef<T>(null);

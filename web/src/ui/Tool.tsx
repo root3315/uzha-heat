@@ -16,7 +16,7 @@ import { readTokens } from '../map/tokens';
 import { Report } from '../report/Report';
 import { CitySwitcher } from './CitySwitcher';
 import { downloadBlob, downloadText } from './download';
-import { prefersReducedMotion, useViewport } from './hooks';
+import { prefersReducedMotion, useHeldWhile, useViewport } from './hooks';
 import {
   readSharedAnalysis,
   readSharedArea,
@@ -39,8 +39,10 @@ import { useTourAction } from './tourActions';
 import { areaProblem, edgeWouldCross, MAX_CORNERS, type AreaProblem } from '../domain/drawnArea';
 import { AreaStats } from './AreaStats';
 import { AREA_TEXTS } from './drawnArea.texts';
-import { useCityPhysics, usePhysicsAvailability } from './cityPhysics';
+import { useCityPhysics, usePhysicsAvailability, usePhysicsProgress } from './cityPhysics';
 import { LayerKey, LayerMenu } from './LayerSwitch';
+import { LAYER_TEXTS } from './layers.texts';
+import { scanNote } from '../map/scanTiming';
 import { mapCaption, mapImageKey, mapImageName, temperatureScale } from './mapImage';
 import { Link } from './Link';
 import { useLocale } from './locale';
@@ -51,7 +53,7 @@ import { CoverKey, GroundSwitch } from './GroundSwitch';
 import { DayNightSwipe, SwipeKeys } from './DayNightSwipe';
 import { onNightSide, SWIPE_START } from '../domain/swipe';
 import { SWIPE_TEXTS } from './swipe.texts';
-import { surfaceContoursOf, surfacePixelsOf, useLandCover, useNight, useOverlay, usePhoto } from './mapLayers';
+import { surfaceContoursOf, surfacePixelsOf, useLandCover, useNight, useOverlay, useOverlayDrawing, usePhoto } from './mapLayers';
 import { Panel } from './panel/Panel';
 import { PlaceSearch } from './PlaceSearch';
 import { WeatherSummary } from './Weather';
@@ -182,8 +184,17 @@ export function Tool({ model, cities, onCity }: ToolProps) {
   const shownLayer = comparing ? 'lst' : layer;
   // The day surface as stored, cell by cell, or as smoothed isotherms (app-spec 10.1).
   const pixelsOf = (shown: MapLayer) => shown === 'lst' && analysis.view === 'pixels';
-  const cellOverlay = useOverlay(model, shownLayer, night, physicsCells);
+  const { overlay: cellOverlay, drawing: cellDrawing } = useOverlayDrawing(model, shownLayer, night, physicsCells);
   const overlay = pixelsOf(shownLayer) ? surfacePixelsOf(model) : cellOverlay;
+  // While a layer is worked out the map keeps the one before and scans, never showing a bare basemap in between.
+  const solving = isPhysicsLayer(shownLayer) && (physics.status === 'idle' || physics.status === 'computing');
+  const layerPending = shownLayer !== 'lst' && (cellDrawing || solving);
+  const mapOverlay = useHeldWhile(overlay, layerPending);
+  // The key goes with the picture: it changes when the new layer is revealed, not when it is asked for.
+  const keyLayer = useHeldWhile(layer, layerPending);
+  const solveProgress = usePhysicsProgress(detail.city.id);
+  const scanProgress = layerPending && solving ? solveProgress : null;
+  const layerStatus = layerPending ? scanNote(LAYER_TEXTS[locale].scanWord, scanProgress) : null;
   // No second layer while comparing day and night: the bar already splits the map in two.
   const top = comparing ? null : chosenTop;
   const topCells = useOverlay(model, top ?? 'lst', night, physicsCells);
@@ -667,7 +678,9 @@ export function Tool({ model, cities, onCity }: ToolProps) {
           cover={cover}
           photo={photo}
           marks={planMarks ?? undefined}
-          overlay={overlay}
+          overlay={mapOverlay}
+          scanning={layerPending}
+          scanProgress={scanProgress}
           overlayOpacity={opacity}
           describe={describe}
           onIdle={refineName}
@@ -675,7 +688,7 @@ export function Tool({ model, cities, onCity }: ToolProps) {
           {narrow && (
             <MapBar label={t.mapToolbar} moreLabel={t.mapToolbarMore}>
               {switcher}
-              <LayerMenu menu={menu} layer={shownLayer} onChange={chooseLayer} compact top={chosenTop} onTop={chooseTop} />
+              <LayerMenu menu={menu} layer={shownLayer} status={layerStatus} onChange={chooseLayer} compact top={chosenTop} onTop={chooseTop} />
               {swipeButton}
               {viewSwitch}
               <button type="button" className="pill pill--small" aria-pressed={drawing} onClick={toggleDrawing}>
@@ -696,22 +709,23 @@ export function Tool({ model, cities, onCity }: ToolProps) {
           )}
           {!narrow && threeDButton}
           {!narrow && <GroundSwitch ground={shownGround} onChange={chooseGround} hasCover={cover !== null} compact={false} />}
-          {!narrow && <LayerMenu menu={menu} layer={shownLayer} onChange={chooseLayer} compact={false} beside={beside} top={chosenTop} onTop={chooseTop} />}
+          {!narrow && <LayerMenu menu={menu} layer={shownLayer} status={layerStatus} onChange={chooseLayer} compact={false} beside={beside} top={chosenTop} onTop={chooseTop} />}
           {comparing && night && <DayNightSwipe getMap={mainMap} model={model} night={night} ground={shownGround} at={swipe} onMove={setSwipe} />}
           {comparing && night && <SwipeKeys model={model} night={night} hour={detail.energy?.localHour ?? 11} />}
           {/* On a wide screen the keys sit on the map, next to what they explain, and the map never changes size. On a phone
               only the layer's key does: the others go under the section. */}
-          {!comparing && (layer !== 'lst' || top || pixelsOf(layer) || planMarks || (shownGround === 'cover' && cover) || (!narrow && (mode === 'causes' || people))) && (
+          {!comparing && (keyLayer !== 'lst' || top || pixelsOf(keyLayer) || planMarks || (shownGround === 'cover' && cover) || (!narrow && (mode === 'causes' || people))) && (
             <div className="map-legend">
               <MarksKey plan={planMarks?.length ?? 0} words={t.marksKey} />
-              {(pixelsOf(layer) || top === 'lst') && <p className="layer-key__note layer-key__pixels">{analysis.view === 'pixels' ? tx.pixelsNote : tx.isothermsNote}</p>}
-              {layer !== 'lst' && (
+              {(pixelsOf(keyLayer) || top === 'lst') && <p className="layer-key__note layer-key__pixels">{analysis.view === 'pixels' ? tx.pixelsNote : tx.isothermsNote}</p>}
+              {keyLayer !== 'lst' && (
                 <LayerKey
-                  layer={layer}
-                  overlay={overlay}
+                  key={keyLayer}
+                  layer={keyLayer}
+                  overlay={mapOverlay}
                   physics={physics}
                   hour={detail.energy?.localHour ?? 11}
-                  period={periodText((layer === 'night' ? night?.period : detail.period.label) ?? '', locale)}
+                  period={periodText((keyLayer === 'night' ? night?.period : detail.period.label) ?? '', locale)}
                   opacity={opacity}
                   onOpacity={setOpacity}
                 />

@@ -3,7 +3,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { loadCountry, type Country, type CountryCity, type CountryImage } from '../data/country';
 import { isWeak, ranking, suhiScale, suhiStep, summary, type DayPart } from '../domain/country';
-import { crossFade } from '../map/crossFade';
+import { revealChange } from '../map/layerScan';
 import { watchSettle } from '../map/settle';
 import { readTokens } from '../map/tokens';
 import { readSharedPart, withPart } from '../domain/shareLink';
@@ -61,6 +61,8 @@ function CountryMap({ country, part, active, onActive }: { country: Country; par
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const marksRef = useRef<Map<string, HTMLButtonElement>>(new Map());
+  // The day or night the map last drew: only a real switch is revealed, not the first picture or a new language.
+  const shownPart = useRef(part);
   const onActiveRef = useRef(onActive);
   onActiveRef.current = onActive;
 
@@ -91,7 +93,8 @@ function CountryMap({ country, part, active, onActive }: { country: Country; par
     const map = mapRef.current;
     if (!map) return undefined;
     const show = () => {
-      crossFade(map);
+      if (shownPart.current !== part) revealChange(map);
+      shownPart.current = part;
       for (const p of PARTS) if (map.getLayer(`img-${p}`)) map.setLayoutProperty(`img-${p}`, 'visibility', p === part ? 'visible' : 'none');
     };
     if (map.isStyleLoaded()) show();
