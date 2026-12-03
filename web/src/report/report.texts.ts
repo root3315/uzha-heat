@@ -29,6 +29,9 @@ export const REPORT_TEXTS = texts(
       crowded: 'Where most people live in the heat',
       causes: 'What heats the hottest 10% of the city',
       physics: 'Physics: where the sunlight goes',
+      factors: 'Physics: what makes the city hotter than its ring',
+      scenarios: 'Physics: what measures would do',
+      quality: 'Data quality',
       measures: 'What to do',
       map: 'Map and section',
       cities: 'Other cities',
@@ -61,6 +64,15 @@ export const REPORT_TEXTS = texts(
     leads: (share: string) => ` · leads in ${share}`,
     physicsNote: (caveat: string) =>
       `Bar: where the solar energy left after the surface's own thermal radiation goes, averaged over cells. ${caveat}`,
+    scenariosLead: (low: number, high: number, replicates: number) =>
+      `Each measure applied to every suitable surface inside the city line at once, same weather, the model run again (theory Eq. 54–56). ` +
+      `Change on the treated surfaces and over the whole city; under each, ${low}–${high}% of the spread over ${replicates} refits of the parameters. ` +
+      'The ranges cover the parameters only, not the inputs, so they are too narrow.',
+    scenarioHead: { measure: 'Measure', treated: 'Treated surfaces', whole: 'Whole city', area: 'Area treated' },
+    equations:
+      'Equations by the theory notes: SUHI Eq. 1–3; energy balance and solver Eq. 4–6; radiation Eq. 7–20; sensible and latent heat Eq. 22–29; ' +
+      'storage by the objective hysteresis model in place of Eq. 33–38; water Eq. 42–43; human-made heat Eq. 44–46; lapse rate Eq. 47; mosaic Eq. 48; ' +
+      'counterfactuals and Shapley Eq. 54–59; coverage and residuals Eq. 60–63. Sign convention: a positive contribution warms the city against its ring.',
     measuresLead: (city: string) =>
       `Measures for the hottest 10% of ${city}, by${NBSP}what heats it. How much a measure removes is known from reviews of${NBSP}other ` +
       `cities; each has its${NBSP}reference.`,
@@ -113,6 +125,9 @@ export const REPORT_TEXTS = texts(
       crowded: 'Где в жаре живёт больше всего людей',
       causes: 'Что греет самые горячие 10 % города',
       physics: 'Физика: куда уходит солнце',
+      factors: 'Физика: почему город горячее кольца',
+      scenarios: 'Физика: что дали бы меры',
+      quality: 'Качество данных',
       measures: 'Что делать',
       map: 'Карта и разрез',
       cities: 'Другие города',
@@ -145,6 +160,15 @@ export const REPORT_TEXTS = texts(
     leads: (share) => ` · главный в ${share}`,
     physicsNote: (caveat) =>
       `Полоса: куда уходит солнечная энергия, оставшаяся после теплового излучения поверхности, в${NBSP}среднем по${NBSP}участкам. ${caveat}`,
+    scenariosLead: (low, high, replicates) =>
+      `Каждая мера на всех подходящих поверхностях в черте города сразу, при той же погоде, модель пересчитана (теория, ур. 54–56). ` +
+      `Изменение на обработанных поверхностях и по всему городу; под каждым ${low}–${high} % разброса по ${replicates} переподгонкам параметров. ` +
+      'Диапазоны учитывают только параметры, не входные данные, поэтому они слишком узкие.',
+    scenarioHead: { measure: 'Мера', treated: 'Обработанные поверхности', whole: 'Весь город', area: 'Доля площади' },
+    equations:
+      'Уравнения по теоретическим заметкам: остров тепла ур. 1–3; энергобаланс и решатель ур. 4–6; радиация ур. 7–20; явное и скрытое тепло ур. 22–29; ' +
+      'накопление по модели гистерезиса OHM вместо ур. 33–38; вода ур. 42–43; антропогенное тепло ур. 44–46; градиент высоты ур. 47; мозаика ур. 48; ' +
+      'контрфакты и Шепли ур. 54–59; покрытие и невязки ур. 60–63. Знак: положительный вклад греет город относительно кольца.',
     measuresLead: (city) =>
       `Меры для самых горячих 10 % ${genitive(city)}, по${NBSP}тому, что их греет. Сколько снимет мера, известно из${NBSP}обзоров по${NBSP}другим ` +
       `городам, ссылка у${NBSP}каждой.`,
