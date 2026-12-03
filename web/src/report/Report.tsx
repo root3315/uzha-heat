@@ -20,6 +20,8 @@ import { readTokens } from '../map/tokens';
 import { useAsync, useWidth } from '../ui/hooks';
 import { CityPhoto } from '../ui/CityPhoto';
 import { EnergyBlock, EnergySummary } from '../ui/Energy';
+import { ExposureBody } from '../ui/Exposure';
+import { EXPOSURE_TEXTS } from '../ui/exposure.texts';
 import { DataStatus } from '../ui/DataStatus';
 import { PhysicsFactors } from '../ui/PhysicsFactors';
 import { ModelCheck } from '../ui/ModelCheck';
@@ -396,6 +398,10 @@ export function Report({ model, cities, transect: current, place, onClose }: Rep
             {detail.population && <p className="rp-note">{populationCaveat(detail.population.year, locale)}</p>}
           </Part>
         )}
+
+        <Part n={++n} title={EXPOSURE_TEXTS[locale].title}>
+          <ExposureBody model={model} />
+        </Part>
 
         <Part n={++n} title={t.parts.causes}>
           <p className="rp-note rp-note--lead">
