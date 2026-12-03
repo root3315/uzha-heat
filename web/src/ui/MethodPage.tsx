@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import type { EnergyMethod } from '../data/contract';
+import type { CityDetail, EnergyMethod } from '../data/contract';
 import { loadPhysics, loadValidation } from '../data/load';
 import { PHYSICS_FLUX_KEYS, type CityPhysics, type Range } from '../data/physics';
 import type { CityValidation, ModisPlatform } from '../data/validation';
@@ -12,6 +12,7 @@ import { cutAmount, leverByKey } from '../domain/whatIf';
 import { referenceIsland } from '../domain/heatIsland';
 import { assumptionTexts, budgetRows, compareSkill, orderedScenarios, scenarioLabel } from '../domain/physics';
 import { PHYSICS_TEXTS } from '../domain/physics.texts';
+import { ModelCheck } from './ModelCheck';
 import { islandByRingWidth, ringSpread } from '../domain/ringSensitivity';
 import type { Locale } from '../i18n/locale';
 import { useAsync } from './hooks';
@@ -251,7 +252,7 @@ function ModisCheck({ check }: { check: CityValidation }) {
 }
 
 /** The physics model: its skill against the statistical one, where the energy goes, the heat island by physical factor and the measures. */
-function PhysicsSection({ physics, main }: { physics: CityPhysics; main: { r2: number; mae: number } }) {
+function PhysicsSection({ physics, main, detail }: { physics: CityPhysics; main: { r2: number; mae: number }; detail: CityDetail }) {
   const locale = useLocale();
   const t = useTexts(METHOD_TEXTS).physics;
   const words = useTexts(PHYSICS_TEXTS);
@@ -285,6 +286,7 @@ function PhysicsSection({ physics, main }: { physics: CityPhysics; main: { r2: n
         {t.verdict[compareSkill(skill.physics.r2, main.r2)]}
         {skill.hybrid && ` ${t.hybridNote}`}
       </p>
+      <ModelCheck detail={detail} outOfFold={skill.physics} />
       {fluxes && (
         <>
           <p>{t.fluxesLead}</p>
@@ -380,7 +382,7 @@ export function MethodPage({ model }: { model: CityModel }) {
       {check && <ModisCheck check={check} />}
 
       {detail.energy && <EnergySection energy={detail.energy} />}
-      {cityPhysics && <PhysicsSection physics={cityPhysics} main={{ r2: fit.r2Cv, mae: fit.maeCv }} />}
+      {cityPhysics && <PhysicsSection physics={cityPhysics} main={{ r2: fit.r2Cv, mae: fit.maeCv }} detail={detail} />}
 
       <h2 className="method__subtitle">{t.limitsTitle}</h2>
       <ul className="method__limits">
