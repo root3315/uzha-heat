@@ -311,6 +311,16 @@ select {
   position: absolute;
   inset: 0;
 }
+/* Fullscreen: the frame fills the screen and drops its rounded card. */
+.map:fullscreen,
+.map.maplibregl-pseudo-fullscreen {
+  border-radius: 0;
+  background: var(--paper-2);
+}
+/* Fullscreen sits in its own card above the zoom card, so 3D and the grounds below it step down one card. */
+.map .maplibregl-ctrl-top-right .maplibregl-ctrl-group + .maplibregl-ctrl-group {
+  margin-top: 8px;
+}
 /* MapLibre makes its container position: relative, so size it rather than pin it. */
 .map__canvas {
   width: 100%;
@@ -654,7 +664,7 @@ select {
 /* 3D: its own card under the zoom card, same size and corners; on, it is outlined in ink rather than filled. */
 .map-3d {
   position: absolute;
-  top: 106px;
+  top: 158px;
   right: 10px;
   z-index: 3;
   width: 44px;
@@ -677,10 +687,10 @@ select {
   place-items: center;
 }
 .map-ground--0 {
-  top: 158px;
+  top: 210px;
 }
 .map-ground--1 {
-  top: 210px;
+  top: 262px;
 }
 .cover-key__swatch {
   width: 12px;

@@ -11,6 +11,8 @@ export const MAP_TEXTS = texts(
     controls: {
       'NavigationControl.ZoomIn': 'Zoom in',
       'NavigationControl.ZoomOut': 'Zoom out',
+      'FullscreenControl.Enter': 'Map on the whole screen',
+      'FullscreenControl.Exit': 'Exit fullscreen',
       'ScaleControl.Meters': 'm',
       'ScaleControl.Kilometers': 'km',
       'AttributionControl.ToggleAttribution': 'Map sources',
@@ -28,6 +30,8 @@ export const MAP_TEXTS = texts(
     controls: {
       'NavigationControl.ZoomIn': 'Приблизить',
       'NavigationControl.ZoomOut': 'Отдалить',
+      'FullscreenControl.Enter': 'Карта на весь экран',
+      'FullscreenControl.Exit': 'Выйти из полноэкранного режима',
       'ScaleControl.Meters': 'м',
       'ScaleControl.Kilometers': 'км',
       'AttributionControl.ToggleAttribution': 'Источники карты',
