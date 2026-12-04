@@ -56,6 +56,10 @@ export const TOUR_LEADS: Record<string, readonly LeadClick[]> = {
     { find: () => shown('.map-layers__button'), real: true },
     { find: () => document.querySelector<HTMLInputElement>('.map-layers__list input[value="kStar"]:not(:disabled)')?.closest('label') ?? null, real: true },
   ],
+  passes: [
+    { find: () => shown('.map-layers__button'), real: true },
+    { find: () => document.querySelector<HTMLInputElement>('.map-layers__list input[value="pass"]:not(:disabled)')?.closest('label') ?? null, real: true },
+  ],
   swipe: [{ find: () => shown('[data-tour="swipe"]'), real: true }],
   exposure: [{ find: () => shown('[data-tour="people"]'), real: true }],
   report: [{ find: () => shown('[data-tour="report"]'), real: true, scroll: true }],

@@ -37,9 +37,9 @@ describe('tour', () => {
       expect(stop.durationMs).toBeGreaterThanOrEqual(6000);
       expect(stop.durationMs).toBeLessThanOrEqual(16000);
     }
-    // The stops' own time; waits for pages to settle add a moment each, for a video under three minutes.
+    // The stops' own time; waits for pages to settle add a moment each, for a video of about three minutes.
     expect(TOUR_TOTAL_MS).toBeGreaterThanOrEqual(140_000);
-    expect(TOUR_TOTAL_MS).toBeLessThanOrEqual(170_000);
+    expect(TOUR_TOTAL_MS).toBeLessThanOrEqual(180_000);
   });
 
   it('leaves room in each stop for its own moves and the pointer’s way into the next', () => {

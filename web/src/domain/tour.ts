@@ -16,6 +16,7 @@ export type TourScript =
   | 'section'
   | 'other'
   | 'menu'
+  | 'passes'
   | 'swipe'
   | 'rows'
   | 'draw'
@@ -78,14 +79,15 @@ export const TOUR: readonly TourStop[] = [
   { id: 'place', path: 'map/tashkent', query: `place=${TOUR_PLACE}`, focus: '.panel__title', durationMs: 10000, script: 'ground', lead: { clicks: 1 }, movesMs: 9400 },
   { id: 'fly', path: 'map/tashkent', durationMs: 14000, script: 'fly', movesMs: 11900 },
   { id: 'causes', path: 'map/tashkent', query: 'mode=causes', focus: '.tool__section', block: 'nearest', durationMs: 10000, script: 'section', lead: { clicks: 1 }, movesMs: 7800 },
-  { id: 'physics', path: 'map/tashkent', focus: '.factors', durationMs: 11000, script: 'other', lead: { clicks: 1 }, movesMs: 6400 },
-  { id: 'layers', path: 'map/tashkent', query: 'layer=kStar', focus: '.layer-key', block: 'nearest', durationMs: 13000, script: 'menu', lead: { clicks: 2 }, movesMs: 10800 },
+  { id: 'physics', path: 'map/tashkent', focus: '.factors', durationMs: 10500, script: 'other', lead: { clicks: 1 }, movesMs: 6400 },
+  { id: 'layers', path: 'map/tashkent', query: 'layer=kStar', focus: '.layer-key', block: 'nearest', durationMs: 15000, script: 'menu', lead: { clicks: 2 }, movesMs: 10800 },
+  { id: 'passes', path: 'map/tashkent', query: 'layer=pass', focus: '.layer-key', block: 'nearest', durationMs: 9500, script: 'passes', lead: { clicks: 2 }, movesMs: 7400 },
   { id: 'swipe', path: 'map/tashkent', query: 'swipe=1', focus: '.swipe__bar', block: 'nearest', durationMs: 10000, script: 'swipe', lead: { clicks: 1 }, movesMs: 7800 },
   { id: 'exposure', path: 'map/tashkent', query: 'people=1', focus: '.exposure-block', open: true, durationMs: 9000, script: 'rows', lead: { clicks: 1 }, movesMs: 7800 },
   { id: 'draw', path: 'map/tashkent', focus: '.tool__map', block: 'nearest', durationMs: 16000, script: 'draw', movesMs: 15000 },
   { id: 'measure', path: 'map/tashkent', query: `area=${TOUR_AREA}&measure=cool_roofs`, focus: '.area-measure', open: true, durationMs: 10000, script: 'slider', movesMs: 9500 },
   { id: 'export', path: 'map/tashkent', focus: '.panel__foot', durationMs: 7000, script: 'export', movesMs: 4000 },
-  { id: 'report', path: 'map/tashkent', query: 'report=1', durationMs: 8000, lead: { clicks: 1, scroll: true }, movesMs: 1000 },
+  { id: 'report', path: 'map/tashkent', query: 'report=1', durationMs: 7000, lead: { clicks: 1, scroll: true }, movesMs: 1000 },
   { id: 'check', path: 'method/tashkent', focus: '.station-check', durationMs: 9000, script: 'checks', lead: { clicks: 2, scroll: true }, movesMs: 5600 },
   { id: 'about', path: 'about/tashkent', durationMs: 6000, lead: { clicks: 1 }, movesMs: 1000 },
 ];
