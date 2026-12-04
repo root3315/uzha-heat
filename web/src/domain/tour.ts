@@ -77,7 +77,7 @@ export const TOUR: readonly TourStop[] = [
   { id: 'city', path: 'map/tashkent', focus: '.figure', durationMs: 10000, script: 'hover', lead: { clicks: 1 }, movesMs: 6800 },
   { id: 'search', path: 'map/tashkent', focus: '.find', block: 'nearest', durationMs: 11000, script: 'search', movesMs: 7400 },
   { id: 'place', path: 'map/tashkent', query: `place=${TOUR_PLACE}`, focus: '.panel__title', durationMs: 10000, script: 'ground', lead: { clicks: 1 }, movesMs: 9400 },
-  { id: 'fly', path: 'map/tashkent', durationMs: 14000, script: 'fly', movesMs: 11900 },
+  { id: 'fly', path: 'map/tashkent', durationMs: 15000, script: 'fly', movesMs: 12400 },
   { id: 'causes', path: 'map/tashkent', query: 'mode=causes', focus: '.tool__section', block: 'nearest', durationMs: 10000, script: 'section', lead: { clicks: 1 }, movesMs: 7800 },
   { id: 'physics', path: 'map/tashkent', focus: '.factors', durationMs: 10500, script: 'other', lead: { clicks: 1 }, movesMs: 6400 },
   { id: 'layers', path: 'map/tashkent', query: 'layer=kStar', focus: '.layer-key', block: 'nearest', durationMs: 15000, script: 'menu', lead: { clicks: 2 }, movesMs: 10800 },

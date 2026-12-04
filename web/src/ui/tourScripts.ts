@@ -150,6 +150,10 @@ const TILT_MS = 1300;
 /** Then a still moment, at most, for the buildings in view to load and take their colours before the camera moves on. */
 const BUILDINGS_WAIT_MS = 1200;
 const PAINT_MS = 250;
+/** Back to the view before 3D once the map is flat again, ms. */
+const BACK_MS = 1000;
+/** The map lies flat this long after 3D is off, ms. */
+const FLAT_MS = 800;
 
 /** Waits until the map's tiles in view have loaded, or the time is up; false if the stop is gone. */
 async function tilesLoaded(map: MapLibreMap, alive: Alive, timeoutMs: number): Promise<boolean> {
@@ -187,6 +191,9 @@ async function fly(alive: Alive) {
     if (button.isConnected && button.getAttribute('aria-pressed') === 'true') button.click();
   };
   if (!alive()) return flatten();
+  // Where the camera was before 3D: the orbit closes in, and the stops after it want the whole city again.
+  const startMap = mainMapOnPage();
+  const before = startMap ? { center: startMap.getCenter(), zoom: startMap.getZoom() } : null;
   if (button.getAttribute('aria-pressed') !== 'true' && !(await demoCursor.click(button))) return flatten();
   void demoCursor.park();
   if (!(await wait(TILT_MS, alive))) return flatten();
@@ -199,6 +206,7 @@ async function fly(alive: Alive) {
   if (!alive()) return flatten();
   if (!(await demoCursor.click(button))) return flatten();
   void demoCursor.park();
+  if (map && before && demoCursor.active && (await wait(FLAT_MS, alive))) map.easeTo({ ...before, duration: BACK_MS });
 }
 
 /** Opens the note under the physics chart that says what Other holds. */
