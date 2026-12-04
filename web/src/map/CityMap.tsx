@@ -1,5 +1,6 @@
 import {
   AttributionControl,
+  FullscreenControl,
   Map as MapLibreMap,
   Marker,
   NavigationControl,
@@ -275,6 +276,8 @@ function retellMap(map: MapLibreMap, t: MapTexts, handles: Marker[]): void {
     element.setAttribute('title', text);
     element.setAttribute('aria-label', text);
   };
+  name('.maplibregl-ctrl-fullscreen', 'FullscreenControl.Enter');
+  name('.maplibregl-ctrl-shrink', 'FullscreenControl.Exit');
   name('.maplibregl-ctrl-zoom-in', 'NavigationControl.ZoomIn');
   name('.maplibregl-ctrl-zoom-out', 'NavigationControl.ZoomOut');
   name('.maplibregl-ctrl-attrib-button', 'AttributionControl.ToggleAttribution');
@@ -410,6 +413,11 @@ export const CityMap = forwardRef<CityMapHandle, CityMapProps>(function CityMap(
     });
     map.touchZoomRotate.disableRotation();
     map.keyboard.disableRotation();
+    // Fullscreen takes the whole frame, so the keys and switches come along; Ctrl+wheel is no longer needed there.
+    const fullscreen = new FullscreenControl({ container: frameRef.current ?? undefined });
+    fullscreen.on('fullscreenstart', () => map.cooperativeGestures.disable());
+    fullscreen.on('fullscreenend', () => map.cooperativeGestures.enable());
+    map.addControl(fullscreen, 'top-right');
     map.addControl(new NavigationControl({ showCompass: false }), 'top-right');
     map.addControl(new ScaleControl({ maxWidth: 96, unit: 'metric' }), 'bottom-left');
     map.addControl(new AttributionControl({ compact: true }), 'bottom-right');
