@@ -136,8 +136,15 @@ async function rows(alive: Alive) {
 /** The orbit of the 3D stop: how long, and where the bearing, tilt and zoom end. */
 const ORBIT_MS = 5000;
 const ORBIT_BEARING = 60;
-const ORBIT_PITCH = 58;
-const ORBIT_ZOOM_DRIFT = 0.3;
+const ORBIT_PITCH = 54;
+/**
+ * The buildings are read in a square some 5 km across round the view's centre: from the 3D view's own height that square
+ * is a patch in the middle of an empty city. The camera closes in on it, most of the way in the orbit's first half, so
+ * the neighbourhood fills the frame.
+ */
+const ORBIT_ZOOM_IN = 1.1;
+const ZOOM_SHARE = 0.45;
+const easeOut = (t: number) => 1 - (1 - Math.min(1, Math.max(0, t))) ** 3;
 /** The map tilts and flies to the hottest neighbourhood by itself on the 3D click, in 1.2 s. */
 const TILT_MS = 1300;
 /** Then a still moment, at most, for the buildings in view to load and take their colours before the camera moves on. */
@@ -159,10 +166,11 @@ function orbit(map: MapLibreMap, alive: Alive): Promise<void> {
     const step = (now: number) => {
       if (!alive()) return resolve();
       const k = easeInOut((now - started) / ORBIT_MS);
+      const closeIn = easeOut((now - started) / (ORBIT_MS * ZOOM_SHARE));
       map.jumpTo({
         bearing: from.bearing + (ORBIT_BEARING - from.bearing) * k,
         pitch: from.pitch + (ORBIT_PITCH - from.pitch) * k,
-        zoom: from.zoom + ORBIT_ZOOM_DRIFT * k,
+        zoom: from.zoom + ORBIT_ZOOM_IN * closeIn,
       });
       if (now - started < ORBIT_MS) window.requestAnimationFrame(step);
       else resolve();
@@ -229,6 +237,21 @@ async function menu(alive: Alive) {
   if (button.isConnected && button.getAttribute('aria-expanded') === 'true') await demoCursor.click(button);
   const swap = demoCursor.active ? shown('.layer-key__actions button') : null;
   if (swap && alive()) await demoCursor.click(swap);
+  void demoCursor.park();
+}
+
+/** Through the Landsat passes: the month most like the summer map, the one least like it, and back to the latest. */
+async function passes(alive: Alive) {
+  if (!demoCursor.active || !(await wait(600, alive))) return;
+  const bars = [...document.querySelectorAll<HTMLButtonElement>('.pass-picker__bar')];
+  const height = (bar: HTMLButtonElement) => Number.parseFloat((bar.firstElementChild as HTMLElement | null)?.style.height ?? '0');
+  const latest = bars.at(-1);
+  if (!latest) return;
+  const most = bars.reduce((a, b) => (height(b) > height(a) ? b : a));
+  const least = bars.reduce((a, b) => (height(b) < height(a) ? b : a));
+  for (const bar of [most, least, latest]) {
+    if (!alive() || !(await demoCursor.click(bar)) || !(await wait(1200, alive))) return;
+  }
   void demoCursor.park();
 }
 
@@ -341,6 +364,7 @@ const SCRIPTS: Record<TourScript, (alive: Alive, words: { searchFor: string }) =
   fly,
   other,
   menu,
+  passes,
   swipe,
   draw,
   slider,

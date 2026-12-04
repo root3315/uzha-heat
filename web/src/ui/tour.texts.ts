@@ -76,6 +76,10 @@ export const TOUR_TEXTS = texts<TourWords>(
         title: 'Every term as a layer',
         say: 'Here, the sunlight each surface absorbs, with its key. The Layers menu has the rest, each marked observed, derived, modelled or estimated.',
       },
+      passes: {
+        title: 'One morning against three summers',
+        say: 'Recent Landsat passes, one a month, on the same cells: this summer repeats the map closely, winter blurs it. Each bar shows how alike a month is.',
+      },
       swipe: {
         title: 'Day and night side by side',
         say: 'Drag the bar to compare the summer day with the night over the same streets. Each side keeps its own key.',
@@ -160,6 +164,10 @@ export const TOUR_TEXTS = texts<TourWords>(
       layers: {
         title: 'Каждый член баланса — слой',
         say: 'Здесь — солнце, которое поглощает каждая поверхность, с легендой. В меню «Слои» остальное, у каждого метка: наблюдение, вычислено, модель или оценка.',
+      },
+      passes: {
+        title: 'Одно утро против трёх лет',
+        say: 'Свежие пролёты Landsat, по одному в месяц, на тех же участках: это лето почти повторяет карту, зима её размывает. Столбик — насколько месяц похож на лето.',
       },
       swipe: {
         title: 'День и ночь рядом',
