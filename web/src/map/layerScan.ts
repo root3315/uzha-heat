@@ -1,38 +1,34 @@
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import { freezeMap, reducedMotion } from './crossFade';
 import {
-  aheadClip,
-  BEHIND_FADE_MS,
-  behindClip,
   followProgress,
   HOLD_MAX_MS,
   LINE_FADE_MS,
-  lineOpacity,
+  oldPictureMask,
   pendulumAt,
-  PLAIN_FADE_MS,
   progressX,
   REDUCED_FADE_MS,
-  revealMs,
-  revealX,
+  revealAt,
+  revealLegs,
   SCAN_AFTER_MS,
   trailLeft,
   TURN_MARGIN,
   type Direction,
+  type RevealLeg,
 } from './scanTiming';
 import { holdSettle } from './settle';
 
 /**
  * A map's picture never goes blank between two layers. While a layer is worked out the old one stays and a thin line
  * scans the map: as far as the work has got where that is known, swinging calmly where it is not. The moment the new
- * layer is drawn it is revealed behind the line, from where the line stands; what the line had passed fades over.
+ * layer is drawn the line runs on to the edge, turns and crosses back, and the new layer shows only behind it. Moving
+ * the map does not call the line off: a still picture cannot follow the camera, so it goes, and the line runs its pass.
  * Only the map's own picture is cut, never the buttons and keys over it. The map counts as unsettled for the whole
  * change, so the demo tour waits for the reveal to finish.
  */
 interface Reveal {
-  from: number;
-  dir: Direction;
+  legs: RevealLeg[];
   start: number;
-  ms: number;
 }
 
 type Motion = 'none' | 'swing' | 'progress' | 'reveal';
@@ -58,13 +54,10 @@ interface Scan {
   lastFrame: number;
   frame: number;
   reveal: Reveal | null;
-  /** The old picture while the new one is drawn and revealed, and its part the line has passed. */
+  /** The old picture while the new one is drawn and revealed. */
   still: HTMLCanvasElement | null;
   /** When the still picture was taken: changes asked for in the same moment share it. */
   stillAt: number;
-  behind: HTMLCanvasElement | null;
-  /** The reader moved the map during the scan: the line is off, and the change comes as a plain fade. */
-  moved: boolean;
   /** Stops the waits and the camera watch of the change in progress. */
   cancel: (() => void) | null;
   release: (() => void) | null;
@@ -96,8 +89,6 @@ function scanOf(map: MapLibreMap): Scan {
       reveal: null,
       still: null,
       stillAt: 0,
-      behind: null,
-      moved: false,
       cancel: null,
       release: null,
     };
@@ -134,7 +125,7 @@ function ensureLine(scan: Scan): HTMLElement {
   line.setAttribute('aria-hidden', 'true');
   line.innerHTML = '<div class="map-scan__trail"></div>';
   // Over the old picture, under the markers and everything else drawn on the map.
-  (scan.behind ?? scan.still ?? scan.map.getCanvas()).after(line);
+  (scan.still ?? scan.map.getCanvas()).after(line);
   line.animate([{ opacity: 0 }, { opacity: 1 }], { duration: LINE_FADE_MS, easing: 'ease-out' });
   scan.line = line;
   measureLine(scan);
@@ -167,11 +158,12 @@ function tick(scan: Scan, now: number): void {
   scan.lastFrame = now;
   const { reveal } = scan;
   if (scan.motion === 'reveal' && reveal) {
-    const t = Math.min(1, Math.max(0, (now - reveal.start) / reveal.ms));
-    scan.x = revealX(reveal.from, reveal.dir, t);
-    place(scan, lineOpacity(t));
-    if (scan.still) scan.still.style.clipPath = aheadClip(scan.x, reveal.dir);
-    if (t >= 1) {
+    const moment = revealAt(reveal.legs, now - reveal.start);
+    scan.x = moment.x;
+    scan.dir = moment.dir;
+    place(scan, moment.opacity);
+    if (scan.still) maskStill(scan.still, moment.lo, moment.hi);
+    if (moment.done) {
       afterReveal(scan);
       return;
     }
@@ -195,7 +187,7 @@ function run(scan: Scan): void {
 
 /** The line starts scanning: one pass by progress when there is progress, the pendulum otherwise. */
 function startLine(scan: Scan): void {
-  if (scan.motion !== 'none' || scan.moved || reducedMotion()) return;
+  if (scan.motion !== 'none' || reducedMotion()) return;
   hold(scan);
   scan.motion = scan.progress === null ? 'swing' : 'progress';
   scan.x = TURN_MARGIN;
@@ -224,8 +216,13 @@ function finishChange(scan: Scan): void {
   scan.reveal = null;
   scan.still?.remove();
   scan.still = null;
-  scan.behind?.remove();
-  scan.behind = null;
+}
+
+/** The old picture kept outside the stretch the line has passed. */
+function maskStill(still: HTMLCanvasElement, lo: number, hi: number): void {
+  const mask = oldPictureMask(lo, hi);
+  still.style.maskImage = mask;
+  still.style.setProperty('-webkit-mask-image', mask);
 }
 
 /** After the reveal: the line scans on if something else is still being worked out, or leaves. */
@@ -236,17 +233,22 @@ function afterReveal(scan: Scan): void {
   releaseIfIdle(scan);
 }
 
-/** A moved camera would leave a still picture behind and makes the line meaningless: both go. */
+/** A line on the map: scanning, or already revealing. */
+const lineShown = (scan: Scan): boolean => scan.motion !== 'none';
+
+/**
+ * A moved camera would leave a still picture behind, so it goes and the new layer shows at once; the line stays. While
+ * the layer is still worked out the line keeps scanning; once it is drawn the line runs its reveal pass over the map.
+ */
 function onMove(scan: Scan): void {
-  if (scan.still) {
-    afterReveal(scan);
-    return;
-  }
-  if (scan.active && scan.motion !== 'none') {
-    scan.moved = true;
-    stopLine(scan);
-    releaseIfIdle(scan);
-  }
+  if (!scan.still) return;
+  scan.cancel?.();
+  scan.cancel = null;
+  scan.still.remove();
+  scan.still = null;
+  if (scan.motion === 'reveal') return;
+  if (lineShown(scan) && !scan.active) reveal(scan, null);
+  else if (!lineShown(scan)) afterReveal(scan);
 }
 
 function fadeStill(scan: Scan, still: HTMLCanvasElement, ms: number): void {
@@ -255,37 +257,26 @@ function fadeStill(scan: Scan, still: HTMLCanvasElement, ms: number): void {
   fade.onfinish = () => scan.still === still && afterReveal(scan);
 }
 
-/** The new picture is drawn: reveal it now, from where the line stands, in the direction it was going. */
-function reveal(scan: Scan, still: HTMLCanvasElement): void {
-  if (reducedMotion() || scan.moved) {
+/**
+ * The new picture is drawn (or the camera took the old one away): the line runs on from where it stands to the edge it
+ * was heading for, turns and crosses back, the new layer showing only behind it.
+ */
+function reveal(scan: Scan, still: HTMLCanvasElement | null): void {
+  if (reducedMotion()) {
     stopLine(scan);
-    fadeStill(scan, still, scan.moved ? PLAIN_FADE_MS : REDUCED_FADE_MS);
+    if (still) fadeStill(scan, still, REDUCED_FADE_MS);
+    else afterReveal(scan);
     return;
   }
   const scanned = scan.motion === 'swing' || scan.motion === 'progress';
-  if (!scanned) {
-    scan.x = 0;
-    scan.dir = 1;
-  }
-  const from = scan.x;
-  const { dir } = scan;
-  if (scanned) {
-    // What the line has already passed fades over to the new layer, so nothing waits for the line to come back.
-    const behind = document.createElement('canvas');
-    behind.width = still.width;
-    behind.height = still.height;
-    behind.className = still.className;
-    behind.style.cssText = still.style.cssText;
-    behind.getContext('2d')?.drawImage(still, 0, 0);
-    behind.style.clipPath = behindClip(from, dir);
-    still.after(behind);
-    behind.animate([{ opacity: 1 }, { opacity: 0 }], { duration: BEHIND_FADE_MS, easing: 'ease-out', fill: 'forwards' });
-    scan.behind = behind;
-  }
-  still.style.clipPath = aheadClip(from, dir);
+  const legs = revealLegs(scanned ? scan.x : 0, scanned ? scan.dir : 1, scanned);
+  const first = legs[0];
+  if (still && first) maskStill(still, first.from, first.from);
   ensureLine(scan);
-  scan.reveal = { from, dir, start: performance.now(), ms: revealMs(scanned) };
+  scan.reveal = { legs, start: performance.now() };
   scan.motion = 'reveal';
+  scan.x = first?.from ?? 0;
+  scan.dir = first?.dir ?? 1;
   place(scan);
   run(scan);
 }
@@ -315,12 +306,13 @@ export function scanLayer(map: MapLibreMap, active: boolean, progress: number | 
   }
   scan.active = false;
   scan.shown = false;
-  scan.moved = false;
   container.removeAttribute('aria-busy');
   window.clearTimeout(scan.showTimer);
   scan.showTimer = 0;
-  // A change on its way keeps the line for its reveal.
-  if (!scan.still) stopLine(scan);
+  // A change on its way keeps the line for its reveal; with the camera moving there is no still picture, and the line
+  // runs its pass over the map as the new layer comes in.
+  if (!scan.still && (scan.motion === 'swing' || scan.motion === 'progress') && map.isMoving()) reveal(scan, null);
+  else if (!scan.still) stopLine(scan);
   releaseIfIdle(scan);
 }
 
