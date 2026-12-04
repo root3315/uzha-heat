@@ -234,6 +234,33 @@ The summer night surface temperature around the city from NASA MODIS Aqua (MYD11
 - `bounds` is [west, south, east, north] of the whole grid in degrees; `stats` are over the non-null values.
 - `period` is the Landsat period of `<id>.json` (Russian, as there); `composites` the 8-day periods found in it.
 
+## `web/public/data/passes-<id>.json`
+
+Recent single Landsat passes over the city, for the map's Passes layer: for each of the last 12 months the clearest
+Landsat 8/9 Collection 2 Level-2 scene whose footprint covers the city and that saw at least 60 % of its cells, read on
+the city file's own 200 m cells. Optional: without the file the layer is not offered. Written by
+`python -m pipeline.passes --all` (scene reads cached per scene under `pipeline/cache/`).
+
+```json
+{
+  "format": "uzha-passes-1",
+  "product": "Landsat 8/9 Collection 2 Level-2, ST_B10",
+  "summerPeriod": "июнь–август 2023–2025",
+  "cells": 4401,
+  "hotShare": 0.1,
+  "passes": [
+    { "time": "2026-11-03T05:52:31.123456Z", "platform": "landsat-8", "cloudPct": 17,
+      "mean": 19.2, "r": 0.73, "hotKept": 80, "cellsSeen": 100, "values": [18.4, null, 19.9] }
+  ]
+}
+```
+
+- `passes` newest first. `values`: one °C value (1 decimal) per cell of `<id>.json`, in its order; `null` where the
+  pass saw under half of the cell's pixels clear (QA_PIXEL cloud, shadow, fill) or the cell is off the scene.
+- `r`: Pearson r of the pass's cells with the summer `cells.lst`, over cells both have. `hotKept`: of the summer's
+  hottest `hotShare` of those cells, the percent that are also among the pass's hottest `hotShare`. `mean`: the pass's
+  mean over the cells it saw; `cellsSeen`: their percent. `cells` must equal the city file's cell count.
+
 ## `web/public/data/country.json`, `country-day.png`, `country-night.png`
 
 Uzbekistan as a whole from MODIS 1 km: the summer surface heat island of every regional centre and a few large cities,

@@ -867,6 +867,57 @@ select {
   width: 280px;
   max-width: 100%;
 }
+/* The month of a Landsat pass: a list to pick from, and a bar per month as tall as its likeness to the summer map. */
+.pass-picker {
+  display: grid;
+  gap: 6px;
+  margin: 6px 0 8px;
+}
+.pass-picker__choose {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pass-picker__choose select {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--ink);
+  font: 0.75rem/1.3 var(--font-mono);
+}
+.pass-picker__chart {
+  display: flex;
+  align-items: stretch;
+  gap: 3px;
+  height: 36px;
+}
+.pass-picker__bar {
+  display: flex;
+  flex: 1;
+  align-items: flex-end;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: var(--paper-2);
+  cursor: pointer;
+}
+.pass-picker__bar > span {
+  width: 100%;
+  border-radius: 3px;
+  background: var(--ink-2);
+  opacity: 0.45;
+}
+.pass-picker__bar[aria-pressed='true'] > span {
+  background: var(--ink);
+  opacity: 1;
+}
+.pass-picker__bar:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
 /* How the layer is made: one small line that opens, so the key stays a key and leaves the city in view. */
 .layer-key__about {
   margin-top: 6px;

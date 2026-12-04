@@ -56,7 +56,9 @@ import { CoverKey, GroundSwitch } from './GroundSwitch';
 import { DayNightSwipe, SwipeKeys } from './DayNightSwipe';
 import { onNightSide, SWIPE_START } from '../domain/swipe';
 import { SWIPE_TEXTS } from './swipe.texts';
-import { surfaceContoursOf, surfacePixelsOf, useLandCover, useNight, useOverlayDrawing, usePhoto } from './mapLayers';
+import { passPixelsOf, surfaceContoursOf, surfacePixelsOf, useLandCover, useNight, useOverlayDrawing, usePasses, usePhoto } from './mapLayers';
+import { PassPicker } from './PassPicker';
+import { sceneDay } from '../domain/measured';
 import { Panel } from './panel/Panel';
 import { PlaceSearch } from './PlaceSearch';
 import { WeatherSummary } from './Weather';
@@ -156,10 +158,16 @@ export function Tool({ model, cities, onCity }: ToolProps) {
   const night = useNight(detail.city.id);
   const cover = useLandCover(detail.city.id);
   const photo = usePhoto(detail.city.id);
+  // The recent Landsat passes, newest first, and the one on the map.
+  const passes = usePasses(detail.city.id, detail.cells.lst.length);
+  const [passIndex, setPassIndex] = useState(0);
+  const shownPass = passes && passIndex < passes.passes.length ? passIndex : 0;
+  const pass = passes?.passes[shownPass] ?? null;
   // A city without a land cover file falls back to the drawn map rather than to an empty ground.
   const shownGround: Ground = ground === 'cover' && !cover ? 'map' : ground;
   const physicsAvailability = usePhysicsAvailability(detail.city.id);
-  const menu = useMemo(() => layerMenu(detail, night, physicsAvailability), [detail, night, physicsAvailability]);
+  const hasPasses = (passes?.passes.length ?? 0) > 0;
+  const menu = useMemo(() => layerMenu(detail, night, physicsAvailability, hasPasses), [detail, night, physicsAvailability, hasPasses]);
   const layer = drawableLayers(menu).includes(chosenLayer) ? chosenLayer : 'lst';
   // The second layer, when it can be drawn and is not the main one.
   const chosenTop = analysis.top !== null && analysis.top !== layer && drawableLayers(menu).includes(analysis.top) ? analysis.top : null;
@@ -188,7 +196,8 @@ export function Tool({ model, cities, onCity }: ToolProps) {
   // The day surface as stored, cell by cell, or as smoothed isotherms (app-spec 10.1).
   const pixelsOf = (shown: MapLayer) => shown === 'lst' && analysis.view === 'pixels';
   const { overlay: cellOverlay, drawing: cellDrawing } = useOverlayDrawing(model, shownLayer, night, physicsCells);
-  const overlay = pixelsOf(shownLayer) ? surfacePixelsOf(model) : cellOverlay;
+  const passOverlay = shownLayer === 'pass' && passes ? passPixelsOf(model, passes, shownPass) : null;
+  const overlay = shownLayer === 'pass' ? passOverlay : pixelsOf(shownLayer) ? surfacePixelsOf(model) : cellOverlay;
   const nextPixels = useCallback(() => surfacePixelsOf(model), [model]);
   // While a layer is worked out the map keeps the one before and scans, never showing a bare basemap in between.
   const physicsPending = physics.status === 'idle' || physics.status === 'computing';
@@ -227,7 +236,7 @@ export function Tool({ model, cities, onCity }: ToolProps) {
     setOpacity(topOpacity);
     setTopOpacity(opacity);
   };
-  const { cellUnder, describe: describeLayer } = useReadout(model, shownLayer, { night, physics: physicsCells, labelled: true });
+  const { cellUnder, describe: describeLayer } = useReadout(model, shownLayer, { night, physics: physicsCells, pass: pass?.values ?? null, labelled: true });
   const { describe: describeNight } = useReadout(model, 'night', { night, labelled: true });
   const mainMap = useCallback(() => mapRef.current?.map() ?? null, []);
   // The readout under the pointer says what that side of the bar shows.
@@ -763,9 +772,10 @@ export function Tool({ model, cities, onCity }: ToolProps) {
                   overlay={mapOverlay}
                   physics={physics}
                   hour={detail.energy?.localHour ?? 11}
-                  period={periodText((keyLayer === 'night' ? night?.period : detail.period.label) ?? '', locale)}
+                  period={keyLayer === 'pass' && pass ? sceneDay(pass.time, locale) : periodText((keyLayer === 'night' ? night?.period : detail.period.label) ?? '', locale)}
                   opacity={opacity}
                   onOpacity={setOpacity}
+                  chooser={keyLayer === 'pass' && passes && pass ? <PassPicker passes={passes} index={shownPass} onPick={setPassIndex} /> : undefined}
                 />
               )}
               {keyTop && (

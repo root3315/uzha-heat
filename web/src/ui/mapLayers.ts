@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import type { GroundImage, LandCover } from '../data/landcover';
-import { loadLandCover, loadNight, loadPhoto } from '../data/load';
+import { loadLandCover, loadNight, loadPasses, loadPhoto } from '../data/load';
+import type { CityPasses } from '../data/passes';
 import type { NightGrid } from '../data/night';
 import type { CityModel } from '../domain/cityModel';
 import { outsideOf } from '../domain/isotherms';
-import { cellContours, LAYER_SPECS, nightPixels, surfacePixels, surfaceScale, type ContourOverlay, type MapLayer, type MapOverlay, type PixelOverlay } from '../domain/layers';
+import { cellContours, LAYER_SPECS, nightPixels, passPixels, surfacePixels, surfaceScale, type ContourOverlay, type MapLayer, type MapOverlay, type PixelOverlay } from '../domain/layers';
 import type { PhysicsCells } from '../domain/physicsLayers';
 import type { LayerReply, LayerRequest } from './layer.worker';
 
@@ -119,6 +120,35 @@ function useCityFile<T>(cityId: string, load: (id: string) => Promise<T | null>)
 }
 
 export const useLandCover = (cityId: string): LandCover | null => useCityFile(cityId, loadLandCover);
+
+/** The city's recent Landsat passes, null while they load and for a city without them. */
+export function usePasses(cityId: string, cellCount: number): CityPasses | null {
+  const [passes, setPasses] = useState<{ id: string; file: CityPasses | null } | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void loadPasses(cityId, cellCount).then((file) => !cancelled && setPasses({ id: cityId, file }));
+    return () => {
+      cancelled = true;
+    };
+  }, [cityId, cellCount]);
+  return passes?.id === cityId ? passes.file : null;
+}
+
+const passPixelsByFile = new WeakMap<CityPasses, Map<number, PixelOverlay>>();
+
+/** One pass cell by cell, made once per pass: going back to a month is instant. */
+export function passPixelsOf(model: CityModel, passes: CityPasses, index: number): PixelOverlay | null {
+  const pass = passes.passes[index];
+  if (!pass) return null;
+  const byIndex = passPixelsByFile.get(passes) ?? new Map<number, PixelOverlay>();
+  passPixelsByFile.set(passes, byIndex);
+  let pixels = byIndex.get(index);
+  if (!pixels) {
+    pixels = passPixels(model.detail, pass.values);
+    byIndex.set(index, pixels);
+  }
+  return pixels;
+}
 export const usePhoto = (cityId: string): GroundImage | null => useCityFile(cityId, loadPhoto);
 
 /** What the map draws for the chosen layer, and whether it is still being drawn (null meanwhile, and for the temperature). */

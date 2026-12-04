@@ -1,3 +1,4 @@
+import { parsePasses, type CityPasses } from './passes';
 import type { MultiPolygon, Polygon } from 'geojson';
 import { boundaryGeometry } from './boundary';
 import type { CityDetail, CityFile, CitySummary, TreeModel } from './contract';
@@ -164,6 +165,20 @@ export function loadPhoto(id: string): Promise<GroundImage | null> {
     photos.set(id, photo);
   }
   return photo;
+}
+
+const passFiles = new Map<string, Promise<CityPasses | null>>();
+
+/** The city's recent Landsat passes, `passes-<id>.json`, fetched once per city; null when missing or not made for its cells. */
+export function loadPasses(id: string, cellCount: number): Promise<CityPasses | null> {
+  let passes = passFiles.get(id);
+  if (!passes) {
+    passes = declares(id, 'passes')
+      ? fetchJson(`passes-${encodeURIComponent(id)}.json`).then((raw) => parsePasses(raw, cellCount), () => null)
+      : Promise.resolve(null);
+    passFiles.set(id, passes);
+  }
+  return passes;
 }
 
 const sebFiles = new Map<string, Promise<SebCity>>();

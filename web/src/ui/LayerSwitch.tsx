@@ -56,7 +56,7 @@ function TopSelect({ menu, layer, top, onTop, className }: { menu: readonly Menu
         {menu.map((group) => (
           <optgroup key={group.group} label={t.groups[group.group]}>
             {group.items
-              .filter((item) => item.layer !== layer && drawable.has(item.layer))
+              .filter((item) => item.layer !== layer && item.layer !== 'pass' && drawable.has(item.layer))
               .map((item) => (
                 <option key={item.layer} value={item.layer}>
                   {className === 'city-switcher' ? `${ta.onTop}: ${t.short[item.layer]}` : t.short[item.layer]}
@@ -193,6 +193,8 @@ interface LayerKeyProps {
   onOpacity(opacity: number): void;
   /** The top layer's key: its buttons (swap, remove) and why it may be drawn as lines. */
   extra?: ReactNode;
+  /** Under the title: what of the layer is shown, such as the month of a Landsat pass. */
+  chooser?: ReactNode;
   /** Drawn as class edges only: the swatches are lines, not fills. */
   lines?: boolean;
 }
@@ -216,7 +218,7 @@ function sourceLine(layer: MapLayer, physics: PhysicsSolve, period: string, loca
  * The key of the layer on the map: its name, unit and status; its steps in their colours; how it is made and where it
  * comes from; and how strongly it is drawn. While the physics is solved it says so instead of the steps.
  */
-export const LayerKey = memo(function LayerKey({ layer, overlay, physics, hour, period, opacity, onOpacity, extra, lines = false }: LayerKeyProps) {
+export const LayerKey = memo(function LayerKey({ layer, overlay, physics, hour, period, opacity, onOpacity, extra, chooser, lines = false }: LayerKeyProps) {
   const locale = useLocale();
   const t = LAYER_TEXTS[locale];
   const { formatNumber, formatDeg } = useFormats();
@@ -241,6 +243,7 @@ export const LayerKey = memo(function LayerKey({ layer, overlay, physics, hour, 
         <span className="layer-key__unit">{unitOf(layer, locale)}</span>
         <StatusChip layer={layer} />
       </p>
+      {chooser}
       {waiting ? (
         <p className="layer-key__state" role="status">
           {physics.status === 'failed' ? t.failed : t.computing}

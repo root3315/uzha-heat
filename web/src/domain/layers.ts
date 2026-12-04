@@ -12,7 +12,7 @@ import { quantile } from './stats';
  * What the map can colour (app-spec 10.2): the satellite's surface temperature by day and night; the physics model's
  * outputs; the older energy split for cities without the physics; the urban form the physics stands on.
  */
-export const MAP_LAYERS = ['lst', 'night', 'tModel', 'gap', 'rn', 'kStar', 'lStar', 'sensible', 'latent', 'storage', 'qf', 'h', 'le', 'g', 'svf', 'hw', 'albedo'] as const;
+export const MAP_LAYERS = ['lst', 'night', 'pass', 'tModel', 'gap', 'rn', 'kStar', 'lStar', 'sensible', 'latent', 'storage', 'qf', 'h', 'le', 'g', 'svf', 'hw', 'albedo'] as const;
 export type MapLayer = (typeof MAP_LAYERS)[number];
 /** The older energy split from the city file (`cells.energy`). */
 export type FluxLayer = 'h' | 'le' | 'g';
@@ -51,6 +51,7 @@ const physics = (group: LayerGroup, status: LayerStatus, unit: LayerUnit, field:
 export const LAYER_SPECS: Readonly<Record<MapLayer, LayerSpec>> = {
   lst: { group: 'observed', status: 'observed', unit: 'celsius', source: 'landsat', scale: 'sequential' },
   night: { group: 'observed', status: 'observed', unit: 'celsius', source: 'modis', scale: 'sequential' },
+  pass: { group: 'observed', status: 'observed', unit: 'celsius', source: 'landsat', scale: 'sequential' },
   tModel: physics('model', 'modelled', 'celsius', 'tModel'),
   gap: physics('model', 'modelled', 'kelvin', 'gap', 'diverging'),
   rn: physics('model', 'modelled', 'watts', 'rn'),
@@ -113,11 +114,12 @@ export function reasonGroup(menu: readonly MenuGroup[]): number {
  * published its layers replace the older energy split; without it they stay in the menu, greyed out with the reason,
  * except where the older split stands in.
  */
-export function layerMenu(detail: CityDetail, night: NightGrid | null, physics: PhysicsAvailability): MenuGroup[] {
+export function layerMenu(detail: CityDetail, night: NightGrid | null, physics: PhysicsAvailability, hasPasses = false): MenuGroup[] {
   const energy = detail.cells.energy !== undefined;
   const item = (layer: MapLayer): MenuItem | null => {
     const spec = LAYER_SPECS[layer];
     if (layer === 'night') return night ? { layer, blocked: null } : null;
+    if (layer === 'pass') return hasPasses ? { layer, blocked: null } : null;
     if (spec.source === 'energy') return energy && physics === 'unpublished' ? { layer, blocked: null } : null;
     if (!isPhysicsLayer(layer)) return { layer, blocked: null };
     if (physics === 'published') return { layer, blocked: null };
@@ -262,7 +264,7 @@ export interface ContourOverlay {
 /** A temperature as stored, never smoothed: the night's 1 km MODIS pixels, or the day's 200 m cells. */
 export interface PixelOverlay {
   kind: 'pixels';
-  layer: 'night' | 'lst';
+  layer: 'night' | 'lst' | 'pass';
   scale: LayerScale;
   pixels: FeatureCollection<Polygon, OverlayClass & { t: number }>;
 }
@@ -326,17 +328,14 @@ export function surfaceScale(levels: IsothermLevels): LayerScale {
   return { ...levels, colours: Array.from({ length: levels.thresholds.length + 1 }, (_, k) => k), digits: 0 };
 }
 
-/**
- * The day surface pixel by pixel (app-spec 10.1): each 200 m cell with a temperature as its own square, in the colour of
- * its isotherm class; a cell without one is not drawn. Nothing is smoothed or filled in.
- */
-export function surfacePixels(detail: CityDetail, levels: IsothermLevels): PixelOverlay {
-  const { lon, lat, lst } = detail.cells;
+/** Every 200 m cell with a value as its own square, in the colour of its class; a cell without one is not drawn. */
+export function cellPixels(detail: CityDetail, values: ArrayLike<number>, scale: LayerScale, layer: PixelOverlay['layer']): PixelOverlay {
+  const { lon, lat } = detail.cells;
   const [dx, dy] = detail.grid.halfSizeDeg;
-  const scale = surfaceScale(levels);
   const features: PixelOverlay['pixels']['features'] = [];
-  lst.forEach((t, i) => {
-    if (!Number.isFinite(t)) return;
+  for (let i = 0; i < values.length; i++) {
+    const t = values[i] ?? Number.NaN;
+    if (!Number.isFinite(t)) continue;
     const x = lon[i] ?? 0;
     const y = lat[i] ?? 0;
     const ring = [
@@ -348,8 +347,24 @@ export function surfacePixels(detail: CityDetail, levels: IsothermLevels): Pixel
     ];
     const k = classOf(scale, t);
     features.push({ type: 'Feature', properties: { k, c: scale.colours[k] ?? k, t }, geometry: { type: 'Polygon', coordinates: [ring] } });
-  });
-  return { kind: 'pixels', layer: 'lst', scale, pixels: { type: 'FeatureCollection', features } };
+  }
+  return { kind: 'pixels', layer, scale, pixels: { type: 'FeatureCollection', features } };
+}
+
+/**
+ * The day surface pixel by pixel (app-spec 10.1): each 200 m cell with a temperature as its own square, in the colour of
+ * its isotherm class. Nothing is smoothed or filled in.
+ */
+export function surfacePixels(detail: CityDetail, levels: IsothermLevels): PixelOverlay {
+  return cellPixels(detail, detail.cells.lst, surfaceScale(levels), 'lst');
+}
+
+/**
+ * One Landsat pass cell by cell, on its own scale: a winter morning is 20° colder than the summer map, and on the summer
+ * colours it would be one flat blue. Its own scale shows where the city is hot that morning.
+ */
+export function passPixels(detail: CityDetail, values: ArrayLike<number>): PixelOverlay {
+  return cellPixels(detail, values, layerScale('pass', values), 'pass');
 }
 
 /**
