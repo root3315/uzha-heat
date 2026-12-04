@@ -218,12 +218,20 @@ async function recordCard(page, cdp, dir, kind) {
 /** The tour's card hidden (the subtitles carry its words) and out of the pointer's way: a hover would pause the tour. */
 const HIDE_CARD = '.tour { opacity: 0 !important; pointer-events: none !important; }';
 
-/** Listen for the tour's steps: each `uzha:tour` event, with the page's clock, reaches `steps`. */
+/** Listen for the tour's steps: each `uzha:tour` event, with the page's clock, reaches `steps`; and shut out real input. */
 async function listen(page, steps) {
   await page.exposeFunction('__uzhaRecord', (detail) => steps.push(detail));
   await page.evaluateOnNewDocument((hide) => {
     window.addEventListener('uzha:tour', (event) => window.__uzhaRecord({ ...event.detail, at: Date.now() / 1000 }));
     if (hide) document.addEventListener('DOMContentLoaded', () => document.head.append(Object.assign(document.createElement('style'), { textContent: hide })));
+    // The recording window sits on someone's screen: a key typed into it (Space pauses the tour) or a real pointer over
+    // the map (a readout, a hover) would land in the video. Only the demo cursor's own, untrusted events go through.
+    const swallow = (event) => {
+      if (event.isTrusted) event.stopImmediatePropagation();
+    };
+    for (const type of ['keydown', 'keyup', 'keypress', 'pointerdown', 'pointerup', 'pointermove', 'pointerover', 'mousedown', 'mouseup', 'mousemove', 'mouseover', 'click', 'wheel', 'contextmenu']) {
+      window.addEventListener(type, swallow, { capture: true });
+    }
   }, args['show-card'] ? '' : HIDE_CARD);
 }
 
