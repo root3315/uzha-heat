@@ -30,12 +30,14 @@ export function formatLayerValue(layer: MapLayer, value: number, locale: Locale)
 interface ReadoutOptions {
   night?: NightGrid | null;
   physics?: PhysicsCells | null;
+  /** The Landsat pass on the map, per cell. */
+  pass?: ArrayLike<number> | null;
   /** Name the layer and its status after the value, as the working map does; the landing keeps the bare temperature. */
   labelled?: boolean;
 }
 
 /** The cell under a point of the map (−1 outside the city or the data) and the readout shown there, for the layer on the map. */
-export function useReadout(model: CityModel, layer: MapLayer = 'lst', { night = null, physics = null, labelled = false }: ReadoutOptions = {}) {
+export function useReadout(model: CityModel, layer: MapLayer = 'lst', { night = null, physics = null, pass = null, labelled = false }: ReadoutOptions = {}) {
   const locale = useLocale();
   const cellUnder = useCallback(
     (point: LonLat) => {
@@ -60,7 +62,7 @@ export function useReadout(model: CityModel, layer: MapLayer = 'lst', { night = 
       const cell = cellUnder(point);
       if (cell < 0) return null;
       if (layer !== 'lst') {
-        const value = layerValueAt(model.detail, physics, layer, cell);
+        const value = layer === 'pass' ? (pass?.[cell] ?? Number.NaN) : layerValueAt(model.detail, physics, layer, cell);
         return Number.isFinite(value) ? named(formatLayerValue(layer, value, locale)) : `${said.short[layer]}: ${said.readout.noValue}`;
       }
       const readout = cellReadout(model.detail, cell, locale);
@@ -69,7 +71,7 @@ export function useReadout(model: CityModel, layer: MapLayer = 'lst', { night = 
       const value = readout.cause ? `${formatTemp(readout.t)} · ${readout.cause}` : formatTemp(readout.t);
       return labelled ? `${value} · ${status}` : value;
     },
-    [cellUnder, model, locale, layer, night, physics, labelled],
+    [cellUnder, model, locale, layer, night, physics, pass, labelled],
   );
 
   return { cellUnder, describe };

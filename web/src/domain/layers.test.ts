@@ -81,6 +81,10 @@ describe('layerMenu', () => {
     expect(menuOf(withoutEnergy, null, 'unpublished')[1]?.[1]).toEqual(['tModel!', 'gap!', 'rn!', 'kStar!', 'lStar!', 'sensible!', 'latent!', 'storage!', 'qf!']);
   });
 
+  it('offers one Landsat pass after the night once the city has its passes file', () => {
+    expect(layerMenu(withEnergy, night, 'checking', true)[0]?.items.map((item) => item.layer)).toEqual(['lst', 'night', 'pass']);
+  });
+
   it('offers only the observed layers while it is not yet known whether the city has the physics', () => {
     expect(menuOf(withEnergy, night, 'checking')).toEqual([['observed', ['lst', 'night']]]);
   });

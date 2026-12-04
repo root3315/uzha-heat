@@ -13,6 +13,7 @@ export const LAYER_TEXTS = texts(
     short: {
       lst: 'Day surface',
       night: 'Night surface',
+      pass: 'One Landsat pass',
       tModel: 'Modelled surface',
       gap: 'Observed − model',
       rn: 'Net radiation',
@@ -33,6 +34,7 @@ export const LAYER_TEXTS = texts(
     name: {
       lst: 'Surface temperature by day',
       night: 'Surface at night',
+      pass: 'Surface on one morning',
       tModel: 'Modelled surface temperature',
       gap: 'Observed minus modelled',
       rn: 'Net radiation, Rn',
@@ -56,6 +58,7 @@ export const LAYER_TEXTS = texts(
     note: {
       lst: () => 'Landsat thermal band, the summer median of clear scenes, drawn as smooth bands.',
       night: () => 'MODIS on the Aqua satellite at about 01:30; the squares are its 1 km pixels, as the satellite sees them.',
+      pass: () => 'One clear Landsat 8/9 morning, about 11:00, on the same 200 m cells as the summer map and on its own colour scale: a winter morning is 20° colder, so the colours show where the city is hot that day.',
       tModel: (hour: number) => `The temperature at which every surface of the cell balances the energy it gets and loses at about ${hour}:00.`,
       gap: () => 'Satellite minus model. Warm: the surface is hotter than the physics explains; cool: it is cooler.',
       rn: (hour: number) => `Sunlight and sky heat the surface keeps at about ${hour}:00, after reflection and its own glow.`,
@@ -107,6 +110,7 @@ export const LAYER_TEXTS = texts(
     short: {
       lst: 'Поверхность днём',
       night: 'Поверхность ночью',
+      pass: 'Один пролёт Landsat',
       tModel: 'Модель поверхности',
       gap: 'Наблюдение − модель',
       rn: 'Радиационный баланс',
@@ -126,6 +130,7 @@ export const LAYER_TEXTS = texts(
     name: {
       lst: 'Температура поверхности днём',
       night: 'Поверхность ночью',
+      pass: 'Поверхность в одно утро',
       tModel: 'Температура поверхности по модели',
       gap: 'Наблюдение минус модель',
       rn: 'Радиационный баланс, Rn',
@@ -147,6 +152,7 @@ export const LAYER_TEXTS = texts(
     note: {
       lst: () => 'Тепловой канал Landsat, летняя медиана ясных снимков, показана плавными полосами.',
       night: () => 'Прибор MODIS на спутнике Aqua, около 01:30; квадраты — его пиксели 1 км, как их видит спутник.',
+      pass: () => 'Одно безоблачное утро Landsat 8/9, около 11:00, на тех же участках 200 м, что и летняя карта, и в своей шкале цвета: зимнее утро на 20° холоднее, поэтому цвета показывают, где город горячий в этот день.',
       tModel: (hour) => `Температура, при которой каждая поверхность клетки уравновешивает получаемую и теряемую энергию около ${hour}:00.`,
       gap: () => 'Спутник минус модель. Тёплый цвет: поверхность горячее, чем объясняет физика; холодный: прохладнее.',
       rn: (hour) => `Солнце и тепло неба, которые поверхность удерживает около ${hour}:00 за вычетом отражения и собственного излучения.`,

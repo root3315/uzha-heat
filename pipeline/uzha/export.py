@@ -120,7 +120,7 @@ def update_cities_index(path: Path, entry: dict, order: list) -> list:
     return ordered
 
 
-OPTIONAL_FILES = ("night", "landcover", "photo")
+OPTIONAL_FILES = ("night", "landcover", "photo", "passes")
 
 
 def mark_city_file(path: Path, city_id: str, kind: str) -> None:

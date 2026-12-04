@@ -34,8 +34,8 @@ export interface Weather {
   overpass?: OverpassWeather;
 }
 
-/** The optional per-city files the pipeline may write (night-<id>.json, landcover/<id>.json, photo/<id>.json). */
-export const CITY_FILES = ['night', 'landcover', 'photo'] as const;
+/** The optional per-city files the pipeline may write (night-<id>.json, landcover/<id>.json, photo/<id>.json, passes-<id>.json). */
+export const CITY_FILES = ['night', 'landcover', 'photo', 'passes'] as const;
 export type CityFile = (typeof CITY_FILES)[number];
 
 export interface CitySummary {
