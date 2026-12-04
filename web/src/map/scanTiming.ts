@@ -2,7 +2,8 @@
  * The motion of the scan over the map while a layer is worked out, and of the reveal that follows. Pure, so it can be
  * tested; map/layerScan.ts plays it. With a real progress signal the line makes one pass, left to right, as far as the
  * work has got; without one it swings like a calm pendulum. The reveal starts the moment the layer is ready, from where
- * the line stands, never waiting for a swing to end.
+ * the line stands, never waiting for a swing to end: the line runs on to the edge it was heading for, turns and crosses
+ * back, and the new layer shows only where it has passed since the layer was ready.
  */
 
 export type Direction = 1 | -1;
@@ -11,20 +12,18 @@ const NARROW_NBSP = ' ';
 
 /** One swing of the pendulum while a layer is computed, ms. */
 export const PASS_MS = 1600;
-/** The reveal of a layer the reader waited for, from wherever the line stands to the far edge, ms. */
+/** A reveal pass across the whole map's width, ms; a part of the width takes its part of this. */
 export const REVEAL_MS = 700;
+/** The shortest leg of a reveal, so a line that stands near an edge still turns there calmly, ms. */
+export const MIN_LEG_MS = 160;
 /** The single pass for a change that was ready at once (a cached layer, the ground, pixels or isotherms), ms. */
 export const QUICK_MS = 450;
-/** What the line has already passed fades to the new layer this fast when the reveal starts, ms. */
-export const BEHIND_FADE_MS = 250;
 /** The scan and its note show only for work that takes longer than this; quicker work gets the quick pass, ms. */
 export const SCAN_AFTER_MS = 300;
 /** How long the line fades away when the scan is called off, ms. */
 export const LINE_FADE_MS = 200;
 /** With reduced motion there is no line: the old picture fades into the new one this fast, ms. */
 export const REDUCED_FADE_MS = 200;
-/** A move of the map during the scan calls the line off: the change then comes as a plain fade this long, ms. */
-export const PLAIN_FADE_MS = 200;
 /** The longest the old picture waits for the map to draw the new one before revealing anyway, ms. */
 export const HOLD_MAX_MS = 6000;
 /** The pendulum turns this far in from either edge, share of the map's width. */
@@ -84,18 +83,60 @@ export function followProgress(x: number, target: number, frameMs: number): numb
   return x + (target - x) * share;
 }
 
-/** How long the reveal takes: a full one after a scan the reader watched, a quick one for a change ready at once. */
-export function revealMs(scanned: boolean): number {
-  return scanned ? REVEAL_MS : QUICK_MS;
+/** One straight run of the line during a reveal. */
+export interface RevealLeg {
+  from: number;
+  to: number;
+  dir: Direction;
+  ms: number;
 }
 
-/** Where the line stands at a point of the reveal (0–1) that set off from `from` towards the edge it was heading for. */
-export function revealX(from: number, dir: Direction, t: number): number {
+/**
+ * The reveal's runs, from where the line stands: on to the edge it was heading for, then, unless it set off from the
+ * edge behind it, back across the whole map, so every part of the map is passed after the layer is ready. A change that
+ * was ready at once gets one quick pass from the left edge.
+ */
+export function revealLegs(from: number, dir: Direction, scanned: boolean): RevealLeg[] {
+  if (!scanned) return [{ from: 0, to: 1, dir: 1, ms: QUICK_MS }];
   const edge = dir > 0 ? 1 : 0;
-  return from + (edge - from) * revealEase(t);
+  const back = 1 - edge;
+  const legMs = (distance: number) => Math.max(MIN_LEG_MS, distance * REVEAL_MS);
+  const legs: RevealLeg[] = [{ from, to: edge, dir, ms: legMs(Math.abs(edge - from)) }];
+  if (from !== back) legs.push({ from: edge, to: back, dir: dir > 0 ? -1 : 1, ms: legMs(1) });
+  return legs;
 }
 
-/** The line's opacity at a point of the reveal: whole, then fading over the last stretch. */
+/** The reveal at a moment: where the line stands and goes, its opacity, and the stretch of the map it has passed. */
+export interface RevealMoment {
+  x: number;
+  dir: Direction;
+  opacity: number;
+  /** The new layer shows between these, share of the width; the old picture stays outside. */
+  lo: number;
+  hi: number;
+  done: boolean;
+}
+
+export function revealAt(legs: readonly RevealLeg[], elapsedMs: number): RevealMoment {
+  const first = legs[0];
+  if (!first) return { x: 0, dir: 1, opacity: 0, lo: 0, hi: 1, done: true };
+  let lo = first.from;
+  let hi = first.from;
+  let left = Math.max(0, elapsedMs);
+  for (let i = 0; i < legs.length; i++) {
+    const leg = legs[i] as RevealLeg;
+    const last = i === legs.length - 1;
+    const t = Math.min(1, left / leg.ms);
+    const x = leg.from + (leg.to - leg.from) * revealEase(t);
+    lo = Math.min(lo, x);
+    hi = Math.max(hi, x);
+    if (t < 1 || last) return { x, dir: leg.dir, opacity: last ? lineOpacity(t) : 1, lo, hi, done: last && t >= 1 };
+    left -= leg.ms;
+  }
+  return { x: first.from, dir: first.dir, opacity: 0, lo, hi, done: true };
+}
+
+/** The line's opacity at a point of the last run: whole, then fading over the last stretch. */
 export function lineOpacity(t: number): number {
   if (t <= 1 - FADE_TAIL) return 1;
   return Math.max(0, (1 - t) / FADE_TAIL);
@@ -103,14 +144,11 @@ export function lineOpacity(t: number): number {
 
 const percent = (share: number) => Math.round(Math.min(1, Math.max(0, share)) * 10000) / 100;
 
-/** The old picture is kept only ahead of the line: behind it, the new layer shows. */
-export function aheadClip(x: number, dir: Direction): string {
-  return dir > 0 ? `inset(0 0 0 ${percent(x)}%)` : `inset(0 ${percent(1 - x)}% 0 0)`;
-}
-
-/** What the line has already passed, where the old picture fades out when the reveal starts. */
-export function behindClip(x: number, dir: Direction): string {
-  return dir > 0 ? `inset(0 ${percent(1 - x)}% 0 0)` : `inset(0 0 0 ${percent(x)}%)`;
+/** A mask that keeps the old picture outside the passed stretch `lo`–`hi` and lets the new layer show inside it. */
+export function oldPictureMask(lo: number, hi: number): string {
+  const a = percent(Math.min(lo, hi));
+  const b = percent(Math.max(lo, hi));
+  return `linear-gradient(to right, #000 ${a}%, transparent ${a}%, transparent ${b}%, #000 ${b}%)`;
 }
 
 /** Where the trail starts, px, for the line to stand at `x` with the trail behind it in the direction of travel. */

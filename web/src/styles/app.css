@@ -2777,10 +2777,11 @@ summary.rest__summary:hover,
 }
 
 /* Where the pointer is, next to the scale bar. Mouse only: a finger has no hover. */
+/* Over the map-sources button (44 px, 10 px from the bottom), clear of it by 8 px. */
 .map__coords {
   position: absolute;
   right: 10px;
-  bottom: 48px;
+  bottom: 62px;
   z-index: 2;
   margin: 0;
   padding: 3px 7px;
