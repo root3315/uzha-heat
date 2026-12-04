@@ -1,3 +1,4 @@
+import { measuredLine } from '../../domain/measured';
 import type { ReactNode } from 'react';
 import type { LonLat } from '../../data/contract';
 import type { Advice } from '../../domain/answers';
@@ -185,6 +186,7 @@ export function Panel({ model, content, header, footer, area, expanded = false, 
         </p>
         <Ramp levels={model.levels} shares={model.shares} min={stats.lstMin} max={stats.lstMax} value={content.figure} meanMark={content.meanMark} />
         <IslandLine content={content} cityLabel={cityName(model.detail.city, locale)} onStat={analysis?.onStat} />
+        <p className="figure__source">{measuredLine(model.detail.period, locale)}</p>
       </div>
       <p className="panel__answer">
         <Phrase spans={content.answer} />

@@ -214,6 +214,19 @@ Measure effects come from published studies, linked in the cards.
 
 All sources are open; no API keys are needed.
 
+### Why the map is not real-time
+
+The heat map is measured, not simulated: every cell is Landsat 8/9 surface temperature. It cannot be live:
+
+- Landsat passes over a city once every 8 days (8 and 9 together), always at about 11:00 local time.
+- Clouds, haze and dust spoil many passes; only clear ones are used.
+- The processed surface-temperature product (Collection 2 Level-2) is published days to weeks after the pass.
+- One pass is noisy: a wind change or a watered field moves a cell by several degrees.
+
+So the map is the median of all clear June–August passes of 2023–2025. The city panel names the number of passes and,
+where the data has scene times, the date of the last one. That is a stable picture of where and why a city overheats,
+which is what planting and shading decisions need; daily weather does not change it.
+
 ## Reproduce
 
 One command rebuilds every published city, the country view, the checks and the site, in order, and stops at the first

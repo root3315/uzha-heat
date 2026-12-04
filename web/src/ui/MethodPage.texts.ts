@@ -185,6 +185,7 @@ export const METHOD_TEXTS = texts(
       'A factor contribution shows association in the data, not an experiment. Factors are tied to each other: where there is little greenery, buildings are usually denser.',
       'What measures achieve is known from reviews of other cities, linked at each measure. Those are more often about air than surface: a guide, not a forecast for the cell.',
       'Airfields and railway tracks are hot because of their paving; the map does not suggest trees there.',
+      "The map is not live, and cannot be. Landsat passes a city once every 8 days, about 11 in the morning; clouds and haze spoil many passes; the processed product appears days to weeks later. One pass is also noisy. So the map is the median of all clear summer passes over three years: a steady picture of where the city heats up, not today's weather.",
     ],
     layers: (period: string, population: number | null) =>
       `Layers come from different years: imagery ${period}, ESA WorldCover 2021 land cover, GHSL 2018 building heights` +
@@ -374,6 +375,7 @@ export const METHOD_TEXTS = texts(
       'Вклад фактора показывает связь в данных, а не эксперимент. Факторы связаны между собой: где мало зелени, там обычно плотнее застройка.',
       'Что дают меры, известно из обзоров по другим городам, ссылки у каждой меры. Там речь чаще о воздухе, а не о поверхности, это ориентир, а не прогноз для участка.',
       'Аэродромы и железнодорожные пути горячие из-за покрытия; там карта не советует деревья.',
+      'Карта не живая и не может быть живой. Landsat пролетает над городом раз в 8 дней, около 11 утра; облака и дымка портят многие пролёты; обработанный снимок выходит через дни или недели. Один снимок к тому же шумный. Поэтому карта — медиана всех безоблачных летних пролётов за три года: устойчивая картина того, где город перегревается, а не сегодняшняя погода.',
     ],
     layers: (period, population) =>
       `Слои разных лет: снимки ${period}, покрытие ESA WorldCover 2021, высоты зданий GHSL 2018` +
