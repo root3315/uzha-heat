@@ -50,6 +50,13 @@ function errorOf(parse: () => unknown): DataContractError {
 }
 
 describe('parseCityDetail', () => {
+  it('keeps the scene times of the period, and drops a list that is not ISO times', () => {
+    const times = ['2023-07-22T05:52:28Z', '2025-08-28T05:52:47Z'];
+    const raw = validDetail();
+    expect(parseCityDetail({ ...raw, period: { ...raw.period, sceneTimes: times } }).period.sceneTimes).toEqual(times);
+    expect(parseCityDetail({ ...raw, period: { ...raw.period, sceneTimes: ['soon'] } }).period.sceneTimes).toBeUndefined();
+  });
+
   it('accepts a valid dataset and defaults a missing shapMean to an empty object', () => {
     const detail = parseCityDetail(validDetail());
     expect(detail.cells.lst).toEqual([43, 45]);

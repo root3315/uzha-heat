@@ -157,11 +157,18 @@ function parseFeature(value: unknown, path: string): FeatureMeta {
 
 function parsePeriod(value: unknown): Period {
   const period = requireObject(value, 'period');
+  const times = sceneTimes(period.sceneTimes);
   return {
     label: requireString(period.label, 'period.label'),
     lstScenes: requireNumber(period.lstScenes, 'period.lstScenes'),
     s2Scenes: requireNumber(period.s2Scenes, 'period.s2Scenes'),
+    ...(times && { sceneTimes: times }),
   };
+}
+
+/** The scene times when they are a list of ISO strings; anything else is left out, the field being optional. */
+function sceneTimes(value: unknown): string[] | undefined {
+  return Array.isArray(value) && value.length > 0 && value.every((t) => typeof t === 'string' && !Number.isNaN(Date.parse(t))) ? value : undefined;
 }
 
 function parseGrid(value: unknown): GridInfo {
