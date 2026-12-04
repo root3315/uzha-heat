@@ -74,7 +74,8 @@ function PlanBody({ detail, inside, onPick, onPlan }: PlantingPlanProps) {
   const locale = useLocale();
   const t = PLAN_TEXTS[locale];
   const { formatDegSigned } = useFormats();
-  const state = useTreeModel(detail.city.id);
+  const season = detail.period.label.toLowerCase().includes('декабрь') ? 'winter' : 'summer';
+  const state = useTreeModel(detail.city.id, season);
   const [plan, setPlan] = useState<PlantingPlace[] | null>(() => knownPlan(detail, inside));
   const [failed, setFailed] = useState(false);
 

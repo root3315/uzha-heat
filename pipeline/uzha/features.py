@@ -51,18 +51,20 @@ class FeatureTable:
     lst_times: tuple = ()  # UTC times of the Landsat scenes in the LST median
 
 
-def build(city: City, grid: Grid, cache: Cache, area=None) -> FeatureTable:
+def build(city: City, grid: Grid, cache: Cache, area=None, season: str = "summer") -> FeatureTable:
     """`area` (lon/lat geometry, optional) limits kept cells to those centred inside it."""
     bbox = grid.bbox_lonlat()
     fine = grid.raster(FINE_FACTOR)
     landcover_raster = grid.raster(LANDCOVER_FACTOR)
 
-    lst = cache.get_or_compute("landsat", lambda: landsat.summer_lst(bbox, fine))
+    lst_key = f"landsat-{season}" if season != "summer" else "landsat"
+    lst = cache.get_or_compute(lst_key, lambda: landsat.lst_for_season(bbox, fine, season))
     layers, valid = {}, {}
     layers["lst"], valid["lst"] = aggregate(lst.lst, FINE_FACTOR)
 
     dropped = []
-    surface = _optional(cache, "sentinel2", lambda: sentinel.summer_surface(bbox, fine), dropped, ["ndvi", "albedo"])
+    s2_key = f"sentinel2-{season}" if season != "summer" else "sentinel2"
+    surface = _optional(cache, s2_key, lambda: sentinel.surface_for_season(bbox, fine, season), dropped, ["ndvi", "albedo"])
     if surface is not None:
         layers["ndvi"], valid["ndvi"] = aggregate(surface.ndvi, FINE_FACTOR)
         layers["albedo"], valid["albedo"] = aggregate(surface.albedo, FINE_FACTOR)

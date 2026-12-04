@@ -12,19 +12,19 @@ const NEGLIGIBLE_DEG = 0.05;
 export type ModelState = { status: 'loading' } | { status: 'ready'; model: TreeModel } | { status: 'failed' };
 
 /** The city's model for "what if", fetched once per city. */
-export function useTreeModel(cityId: string): ModelState {
+export function useTreeModel(cityId: string, season: 'summer' | 'winter' = 'summer'): ModelState {
   const [state, setState] = useState<ModelState>({ status: 'loading' });
   useEffect(() => {
     let alive = true;
     setState({ status: 'loading' });
-    loadTreeModel(cityId).then(
+    loadTreeModel(cityId, season).then(
       (model) => alive && setState({ status: 'ready', model }),
       () => alive && setState({ status: 'failed' }),
     );
     return () => {
       alive = false;
     };
-  }, [cityId]);
+  }, [cityId, season]);
   return state;
 }
 
@@ -130,7 +130,8 @@ function LeverSlider({ range, feature, value, onChange }: LeverSliderProps) {
 }
 
 function WhatIfBody({ detail, cell }: { detail: CityDetail; cell: number }) {
-  const state = useTreeModel(detail.city.id);
+  const season = detail.period.label.toLowerCase().includes('декабрь') ? 'winter' : 'summer';
+  const state = useTreeModel(detail.city.id, season);
   const ranges = cityRanges(detail.cells.values);
   const values = useMemo(() => column(detail.cells.values, cell), [detail, cell]);
   const contributions = useMemo(() => column(detail.cells.shap, cell), [detail, cell]);

@@ -106,6 +106,12 @@ def in_period(start_datetime: str, period: Period) -> bool:
     """Whether an 8-day composite belongs to the period: its middle day falls in one of the period's months."""
     middle = datetime.fromisoformat(start_datetime[:10]) + timedelta(days=COMPOSITE_DAYS // 2)
     first, last = period.months
+    if first > last:
+        if middle.month >= first:
+            return middle.year in period.years
+        if middle.month <= last:
+            return middle.year - 1 in period.years
+        return False
     return middle.year in period.years and first <= middle.month <= last
 
 

@@ -115,7 +115,7 @@ function askSurfaceWorker(bytes: Uint8Array, outline: Outline | null): Promise<C
 
 const nextTask = () => new Promise((resolve) => window.setTimeout(resolve, 0));
 
-async function build(id: string): Promise<CityModel | null> {
+async function build(id: string, season: 'summer' | 'winter'): Promise<CityModel | null> {
   report(id, { outline: null, download: null, building: false });
   // Start the worker while the file downloads: its script loads and compiles now, not after the last byte arrives.
   surfaceWorker();
@@ -124,7 +124,7 @@ async function build(id: string): Promise<CityModel | null> {
     report(id, { outline });
     return outline;
   });
-  const bytes = await loadCityBytes(id, (download) => report(id, { download })).catch((error: unknown) => {
+  const bytes = await loadCityBytes(id, (download) => report(id, { download }), season).catch((error: unknown) => {
     if (error instanceof MissingDataError) return null;
     throw error;
   });
@@ -140,12 +140,13 @@ async function build(id: string): Promise<CityModel | null> {
 }
 
 /** One model per city for the whole page: the map, the city rows and the method share it. Null: no data yet. */
-export function cityModel(id: string): Promise<CityModel | null> {
-  let pending = cache.get(id);
+export function cityModel(id: string, season: 'summer' | 'winter' = 'summer'): Promise<CityModel | null> {
+  const key = `${id}-${season}`;
+  let pending = cache.get(key);
   if (!pending) {
-    pending = build(id);
-    pending.catch(() => cache.delete(id));
-    cache.set(id, pending);
+    pending = build(id, season);
+    pending.catch(() => cache.delete(key));
+    cache.set(key, pending);
   }
   return pending;
 }

@@ -100,13 +100,19 @@ export function parseCountry(raw: unknown): Country | null {
   };
 }
 
-let country: Promise<Country | null> | null = null;
+const countries = new Map<string, Promise<Country | null>>();
 
 /** The country file, fetched once; null when it is missing or unreadable. */
-export function loadCountry(base = import.meta.env.BASE_URL): Promise<Country | null> {
-  country ??= fetch(`${base}data/country.json`)
-    .then((r) => (r.ok ? r.json() : null))
-    .then(parseCountry)
-    .catch(() => null);
-  return country;
+export function loadCountry(base = import.meta.env.BASE_URL, season: 'summer' | 'winter' = 'summer'): Promise<Country | null> {
+  const key = `${base}-${season}`;
+  let pending = countries.get(key);
+  if (!pending) {
+    const file = season === 'winter' ? 'country-winter.json' : 'country.json';
+    pending = fetch(`${base}data/${file}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then(parseCountry)
+      .catch(() => null);
+    countries.set(key, pending);
+  }
+  return pending;
 }

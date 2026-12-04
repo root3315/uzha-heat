@@ -30,7 +30,7 @@ from .uzha.country import (COUNTRY_CITIES, ELEVATION_TOLERANCE_M, MIN_PIXELS, RI
 from .uzha.grid import WGS84, Raster, utm_crs_for
 from .uzha.sources import modis
 from .uzha.sources.dem import elevation
-from .uzha.sources.landsat import PERIODS
+from .uzha.sources.landsat import PERIODS, Period
 from .uzha.sources.worldcover import BUILT, WATER, land_cover
 from .uzha.validation import pixel_centers
 from .validate import CACHE_ROOT, DATA_DIR, _key
@@ -40,6 +40,10 @@ log = logging.getLogger("uzha")
 FORMAT = "uzha-country-1"
 PERIOD = PERIODS[0]  # June–August 2023–2025, as the city maps
 PERIOD_EN = "June–August 2023–2025"
+WINTER_PERIOD = Period(
+    (2023, 2024, 2025), (12, 2), "декабрь–февраль 2023/24–2025/26"
+)
+WINTER_PERIOD_EN = "December–February 2023/24–2025/26"
 PRODUCT = "MODIS MOD11A2/MYD11A2 v061"
 BORDER_ID = "uzbekistan"
 BORDER_SOURCE = ("geoBoundaries gbOpen UZB ADM0 (simplified; OpenStreetMap data, ODbL), "
@@ -92,10 +96,10 @@ def fetch_bbox(outline) -> tuple:
     return round(west - m, 4), round(south - m, 4), round(east + m, 4), round(north + m, 4)
 
 
-def country_lst(bbox: tuple, platform: str) -> modis.ModisLst:
+def country_lst(bbox: tuple, platform: str, period: Period = PERIOD) -> modis.ModisLst:
     """Summer composites over the whole box, fetched (and cached) band by band and stitched on the MODIS grid."""
     raster = modis.modis_raster(bbox)
-    cache = Cache(CACHE_ROOT / f"modis_{BORDER_ID}_{_key(bbox, PERIOD)}")
+    cache = Cache(CACHE_ROOT / f"modis_{BORDER_ID}_{_key(bbox, period)}")
     arrays = {name: np.full(raster.shape, np.nan, np.float32) for name in ("day", "night")}
     counts = {name: np.zeros(raster.shape, np.int64) for name in ("day", "night")}
     composites = 0
@@ -104,7 +108,7 @@ def country_lst(bbox: tuple, platform: str) -> modis.ModisLst:
     for i in range(LATITUDE_BANDS):
         band_bbox = (west, round(float(edges[i]), 4), east, round(float(edges[i + 1]), 4))
         part = cache.get_or_compute(f"mod11a2_{platform}_band{i}_of{LATITUDE_BANDS}",
-                                    lambda b=band_bbox: modis.summer_lst(b, PERIOD, platform))
+                                    lambda b=band_bbox, p=period: modis.summer_lst(b, p, platform))
         row0, col0 = _offset(raster, part.raster)
         rows, cols = part.raster.shape
         target = (slice(row0, row0 + rows), slice(col0, col0 + cols))
@@ -223,22 +227,23 @@ def country_image(values: np.ndarray, source: Raster, outline, path: Path) -> di
     return {"url": path.name, "bounds": bounds, "breaks": breaks}
 
 
-def build(directory: Path = DATA_DIR) -> dict:
+def build(directory: Path = DATA_DIR, period: Period = PERIOD, period_en: str = PERIOD_EN,
+          suffix: str = "", method: str = METHOD, method_ru: str = METHOD_RU) -> dict:
     outline = border()
     bbox = fetch_bbox(outline)
-    products = {platform: country_lst(bbox, platform) for platform in modis.PLATFORMS}
+    products = {platform: country_lst(bbox, platform, period) for platform in modis.PLATFORMS}
     images = {}
     for layer, (platform, band) in LAYERS.items():
         entry = country_image(getattr(products[platform], band), products[platform].raster, outline,
-                              directory / f"country-{layer}.png")
+                              directory / f"country-{layer}{suffix}.png")
         images[layer] = {**entry, "overpassLocal": OVERPASS[layer]}
     document = {
-        "format": FORMAT, "product": PRODUCT, "period": PERIOD_EN,
-        "method": METHOD, "methodRu": METHOD_RU, "border": BORDER_SOURCE,
+        "format": FORMAT, "product": PRODUCT, "period": period_en,
+        "method": method, "methodRu": method_ru, "border": BORDER_SOURCE,
         "images": images,
         "cities": [analyse_city(city, products) for city in COUNTRY_CITIES],
     }
-    path = directory / "country.json"
+    path = directory / ("country-winter.json" if suffix == "-winter" else "country.json")
     path.write_text(json.dumps(document, ensure_ascii=False, indent=1, allow_nan=False) + "\n", encoding="utf-8")
     log.info("written %s", path)
     return document
@@ -246,9 +251,15 @@ def build(directory: Path = DATA_DIR) -> dict:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.parse_args()
+    parser.add_argument("--winter", action="store_true")
+    args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-    document = build()
+    if args.winter:
+        document = build(period=WINTER_PERIOD, period_en=WINTER_PERIOD_EN, suffix="-winter",
+                         method=METHOD.replace("June–August 2023–2025", "December–February 2023/24–2025/26"),
+                         method_ru=METHOD_RU.replace("июнь–август 2023–2025", "декабрь–февраль 2023/24–2025/26"))
+    else:
+        document = build()
     print(f"{'city':12s} {'day':>6s} {'night':>6s}  urban/ring px (day)  reason")
     for city in document["cities"]:
         day, night = city["day"], city["night"]
