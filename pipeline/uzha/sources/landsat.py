@@ -40,6 +40,9 @@ PERIODS = (
     Period((2023, 2024, 2025), (5, 9), "май–сентябрь 2023–2025"),
     Period((2021, 2022, 2023, 2024, 2025), (5, 9), "май–сентябрь 2021–2025"),
 )
+WINTER_PERIODS = (
+    Period((2023, 2024, 2025), (12, 2), "декабрь–февраль 2023/24–2025/26"),
+)
 
 
 @dataclass
@@ -63,14 +66,20 @@ def clear_sky(qa: np.ndarray) -> np.ndarray:
 
 def period_ranges(period: Period) -> list:
     first, last = period.months
+    if first > last:
+        return [
+            f"{year}-{first:02d}-01/{year + 1}-{last:02d}-{calendar.monthrange(year + 1, last)[1]}"
+            for year in period.years
+        ]
     return [
         f"{year}-{first:02d}-01/{year}-{last:02d}-{calendar.monthrange(year, last)[1]}"
         for year in period.years
     ]
 
 
-def summer_lst(bbox: tuple, raster: Raster) -> LstResult:
-    for period in PERIODS:
+def lst_for_season(bbox: tuple, raster: Raster, season: str = "summer") -> LstResult:
+    periods = WINTER_PERIODS if season == "winter" else PERIODS
+    for period in periods:
         items = find_scenes(bbox, period)
         used = [(item, lst) for item, lst in zip(items, parallel_map(lambda item: _scene_lst(item, raster), items))
                 if np.isfinite(lst).mean() >= MIN_SCENE_CLEAR_FRACTION]
@@ -79,6 +88,14 @@ def summer_lst(bbox: tuple, raster: Raster) -> LstResult:
             return LstResult(_robust_median(np.stack([lst for _, lst in used])), len(used), period,
                              tuple(item.datetime for item, _ in used))
     raise RuntimeError(f"Fewer than {MIN_SCENES} clear Landsat scenes for {bbox}")
+
+
+def summer_lst(bbox: tuple, raster: Raster) -> LstResult:
+    return lst_for_season(bbox, raster, "summer")
+
+
+def winter_lst(bbox: tuple, raster: Raster) -> LstResult:
+    return lst_for_season(bbox, raster, "winter")
 
 
 def find_scenes(bbox: tuple, period: Period) -> list:

@@ -12,7 +12,10 @@ from ..stac import parallel_map, read_to_raster, search
 
 log = logging.getLogger(__name__)
 
-DATES = ["2023-06-01/2023-08-31", "2024-06-01/2024-08-31", "2025-06-01/2025-08-31"]
+SUMMER_DATES = ["2023-06-01/2023-08-31", "2024-06-01/2024-08-31", "2025-06-01/2025-08-31"]
+WINTER_DATES = [
+    "2023-12-01/2024-02-29", "2024-12-01/2025-02-28", "2025-12-01/2026-02-28",
+]
 MAX_SCENE_CLOUD = 10
 SCENES_PER_TILE = 10
 MIN_SCENE_CLEAR_FRACTION = 0.05
@@ -52,8 +55,8 @@ def liang_albedo(reflectance: dict) -> np.ndarray:
     return sum(weight * reflectance[band] for band, weight in LIANG_COEFFICIENTS.items()) + LIANG_INTERCEPT
 
 
-def summer_surface(bbox: tuple, raster: Raster) -> SurfaceResult:
-    items = _find_scenes(bbox)
+def surface_for_season(bbox: tuple, raster: Raster, season: str = "summer") -> SurfaceResult:
+    items = _find_scenes(bbox, WINTER_DATES if season == "winter" else SUMMER_DATES)
     results = [r for r in parallel_map(lambda item: _scene_surface(item, raster), items)
                if np.isfinite(r[0]).mean() >= MIN_SCENE_CLEAR_FRACTION]
     log.info("Sentinel-2: %d items, %d usable", len(items), len(results))
@@ -65,10 +68,18 @@ def summer_surface(bbox: tuple, raster: Raster) -> SurfaceResult:
     return SurfaceResult(ndvi_median, albedo_median, len(results))
 
 
-def _find_scenes(bbox: tuple) -> list:
+def summer_surface(bbox: tuple, raster: Raster) -> SurfaceResult:
+    return surface_for_season(bbox, raster, "summer")
+
+
+def winter_surface(bbox: tuple, raster: Raster) -> SurfaceResult:
+    return surface_for_season(bbox, raster, "winter")
+
+
+def _find_scenes(bbox: tuple, dates: list = None) -> list:
     query = {"eo:cloud_cover": {"lt": MAX_SCENE_CLOUD}}
     by_tile = defaultdict(dict)
-    for dates in DATES:
+    for dates in dates or SUMMER_DATES:
         for item in search("sentinel-2-l2a", bbox, dates, query):
             # reprocessed products share a datatake; keep one per tile and datatake
             by_tile[item.properties["s2:mgrs_tile"]][item.properties["s2:datatake_id"]] = item

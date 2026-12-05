@@ -104,13 +104,15 @@ export function loadPlanUncertainty(): Promise<PlanUncertainty | null> {
 const treeModels = new Map<string, Promise<TreeModel>>();
 
 /** The city's XGBoost model for "what if", `model-<id>.json`: fetched once, only when the reader opens the block. */
-export function loadTreeModel(id: string): Promise<TreeModel> {
-  let model = treeModels.get(id);
+export function loadTreeModel(id: string, season: 'summer' | 'winter' = 'summer'): Promise<TreeModel> {
+  const key = `${id}-${season}`;
+  let model = treeModels.get(key);
   if (!model) {
-    model = fetchJson(`model-${encodeURIComponent(id)}.json`).then(parseTreeModel);
+    const suffix = season === 'winter' ? '-winter' : '';
+    model = fetchJson(`model-${encodeURIComponent(id)}${suffix}.json`).then(parseTreeModel);
     // A failed download may be retried on the next open.
-    model.catch(() => treeModels.delete(id));
-    treeModels.set(id, model);
+    model.catch(() => treeModels.delete(key));
+    treeModels.set(key, model);
   }
   return model;
 }
@@ -206,8 +208,9 @@ export async function loadCities(): Promise<CitySummary[]> {
 }
 
 /** The raw city file, with download progress. Parsed separately, so a worker can parse its own copy. */
-export async function loadCityBytes(id: string, onProgress: (download: Download) => void = () => undefined): Promise<Uint8Array> {
-  const response = await fetchOk(`${encodeURIComponent(id)}.json`);
+export async function loadCityBytes(id: string, onProgress: (download: Download) => void = () => undefined, season: 'summer' | 'winter' = 'summer'): Promise<Uint8Array> {
+  const suffix = season === 'winter' ? '-winter' : '';
+  const response = await fetchOk(`${encodeURIComponent(id)}${suffix}.json`);
   return readWithProgress(response, expectedBytes(response, __DATA_BYTES__[id]), onProgress);
 }
 

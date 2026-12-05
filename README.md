@@ -190,10 +190,16 @@ up in NDVI rather than in the tree share.
 More: [pipeline/README.md](pipeline/README.md), data format: [docs/data-contract.md](docs/data-contract.md),
 why this matters: [docs/problem.md](docs/problem.md).
 
-**Limitations.** Landsat passes at about 11:00; the night heat island is estimated only from MODIS at 1 km. Factor
-contributions and "what if" show an association found by the model, not the result of an experiment. Most building heights
-are modelled, so for a single house they are an estimate. Microsoft has no footprints for Bukhara, so only OSM buildings there.
-Measure effects come from published studies, linked in the cards.
+**AI use.** Generative AI tools assisted with code generation and refinement in the Python data pipeline and the web
+application. The team reviewed and tested the resulting code. AI did not generate the satellite observations or the
+reported measurements; XGBoost is a separate model trained on the project's input data.
+
+**Limitations.** Landsat's thermal band has a native resolution of about 100 m, even though the product is delivered on a
+30 m grid. The map aggregates it to 200 m cells, so it cannot resolve street- or courtyard-scale temperature differences;
+the 30 m grid should not be read as 30 m thermal detail. Nighttime heat is estimated only from MODIS at 1 km. Landsat
+passes at about 11:00. Factor contributions and "what if" show an association found by the model, not the result of an
+experiment. Most building heights are modelled, so for a single house they are an estimate. Microsoft has no footprints
+for Bukhara, so only OSM buildings there. Measure effects come from published studies, linked in the cards.
 
 ## Data sources
 

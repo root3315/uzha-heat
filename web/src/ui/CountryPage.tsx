@@ -11,6 +11,7 @@ import { COUNTRY_TEXTS, periodWords } from './country.texts';
 import { useAsync } from './hooks';
 import { useFormats, useLocale } from './locale';
 import { navigate, toolHref, useNavigatedSearch } from './routing';
+import { Segmented } from './AnalysisControls';
 
 const BASEMAP_TILES = 'https://tiles.openfreemap.org/planet';
 /** Uzbekistan with a little room, for the first view before the country file says better. */
@@ -225,9 +226,10 @@ export function CountryPage() {
   const locale = useLocale();
   const t = COUNTRY_TEXTS[locale];
   const { formatDegSigned } = useFormats();
-  const state = useAsync(loadCountry, []);
-  // The part of the day lives in the address, so a link (or a tour stop) opens on the night.
   const navigatedSearch = useNavigatedSearch();
+  const season = new URLSearchParams(navigatedSearch).get('season') === 'winter' ? 'winter' : 'summer';
+  const state = useAsync(() => loadCountry(import.meta.env.BASE_URL, season), [season]);
+  // The part of the day lives in the address, so a link (or a tour stop) opens on the night.
   const [part, setPart] = useState<DayPart>(() => readSharedPart(navigatedSearch));
   useEffect(() => setPart(readSharedPart(navigatedSearch)), [navigatedSearch]);
   useEffect(() => {
@@ -236,6 +238,22 @@ export function CountryPage() {
     if (next !== search) window.history.replaceState(window.history.state, '', `${pathname}${next}${hash}`);
   }, [part]);
   const [active, setActive] = useState<string | null>(null);
+  const seasonSwitch = (
+    <Segmented
+      label={locale === 'ru' ? 'Сезон' : 'Season'}
+      value={season}
+      options={locale === 'ru'
+        ? [{ value: 'summer' as const, label: 'Лето' }, { value: 'winter' as const, label: 'Зима' }]
+        : [{ value: 'summer' as const, label: 'Summer' }, { value: 'winter' as const, label: 'Winter' }]}
+      onChange={(next) => {
+        const params = new URLSearchParams(navigatedSearch);
+        if (next === 'summer') params.delete('season');
+        else params.set('season', 'winter');
+        const query = params.toString();
+        navigate(`${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`);
+      }}
+    />
+  );
   const country = state.status === 'ready' ? state.data : null;
   const rows = useMemo(() => (country ? ranking(country.cities, part) : []), [country, part]);
   const scale = useMemo(() => (country ? suhiScale(country.cities) : 1), [country]);
@@ -250,6 +268,7 @@ export function CountryPage() {
       <div className="country__map">
         <CountryMap country={country} part={part} active={active} onActive={setActive} />
         <div className="country__parts" role="group" aria-label={t.partLabel}>
+          {seasonSwitch}
           {PARTS.map((p) => (
             <button key={p} type="button" className="pill pill--small" aria-pressed={part === p} onClick={() => setPart(p)}>
               {p === 'day' ? t.day : t.night}

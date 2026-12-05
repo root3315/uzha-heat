@@ -29,14 +29,14 @@ CELL_SIZE_M = 200.0
 log = logging.getLogger("uzha")
 
 
-def process_city(city: City, out_dir: Path) -> dict:
+def process_city(city: City, out_dir: Path, season: str = "summer") -> dict:
     bbox, area = boundary.city_extent(city)
     grid = Grid.from_bbox(bbox, CELL_SIZE_M)
     cache = Cache(CACHE_ROOT / f"{city.id}_{grid.key()}")
     log.info("%s: bbox %s, grid %dx%d cells in %s", city.id, tuple(round(v, 4) for v in bbox), grid.rows, grid.cols,
              grid.crs)
 
-    table = features.build(city, grid, cache, area)
+    table = features.build(city, grid, cache, area, season)
     cells = table.cells
     factors = cells[table.factors]
     lst = cells["lst"].to_numpy()
@@ -73,9 +73,11 @@ def process_city(city: City, out_dir: Path) -> dict:
             energy.enrich(document)
         except ValueError:  # e.g. no hot surface above the cold one to anchor the balance: the map stands without it
             log.exception("%s: energy balance failed, written without it", city.id)
-    export.write_json(out_dir / f"{city.id}.json", document)
-    browser_model.write(out_dir / f"model-{city.id}.json", browser_model.document(fitted.booster, factors))
-    export.update_cities_index(out_dir / "cities.json", entry, list(CITIES))
+    suffix = "" if season == "summer" else f"-{season}"
+    export.write_json(out_dir / f"{city.id}{suffix}.json", document)
+    browser_model.write(out_dir / f"model-{city.id}{suffix}.json", browser_model.document(fitted.booster, factors))
+    if season == "summer":
+        export.update_cities_index(out_dir / "cities.json", entry, list(CITIES))
     _log_summary(city, table, fitted, importance, stats, document)
     return document
 
@@ -152,6 +154,7 @@ def main() -> None:
     target.add_argument("--city", choices=list(CITIES))
     target.add_argument("--all", action="store_true")
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
+    parser.add_argument("--season", choices=["summer", "winter"], default="summer")
     parser.add_argument("--only", choices=["population", "weather", "energy", "model"],
                         help="run one light step over the existing <id>.json instead of the whole pipeline")
     args = parser.parse_args()
@@ -170,7 +173,7 @@ def main() -> None:
             elif args.only == "model":
                 _refit_model(city_id, args.out)
             else:
-                process_city(get_city(city_id), args.out)
+                process_city(get_city(city_id), args.out, args.season)
         except Exception:
             log.exception("%s failed", city_id)
             failed.append(city_id)

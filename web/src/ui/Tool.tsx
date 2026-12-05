@@ -64,7 +64,7 @@ import { PlaceSearch } from './PlaceSearch';
 import { WeatherSummary } from './Weather';
 import { panelContent } from './panelContent';
 import { useReadout } from './readout';
-import { methodHref, useNavigatedSearch } from './routing';
+import { methodHref, navigate, useNavigatedSearch } from './routing';
 import { CauseKey, PeopleKey, Section } from './Section';
 import { TOOL_TEXTS } from './ui.texts';
 
@@ -556,6 +556,23 @@ export function Tool({ model, cities, onCity }: ToolProps) {
   const search = <PlaceSearch detail={detail} cities={cities} basemapPlaces={basemapPlaces} onPlace={findPlace} onCity={openInCity} />;
   const switchCity = (id: string) => onCity(id, sharedViewQuery({ place: null, threeD, ground: shownGround, locale }));
   const switcher = <CitySwitcher cities={cities} currentId={detail.city.id} onChange={switchCity} />;
+  const season = new URLSearchParams(navigatedSearch).get('season') === 'winter' ? 'winter' : 'summer';
+  const seasonSwitch = (
+    <Segmented
+      label={locale === 'ru' ? 'Сезон' : 'Season'}
+      value={season}
+      options={locale === 'ru'
+        ? [{ value: 'summer' as const, label: 'Лето' }, { value: 'winter' as const, label: 'Зима' }]
+        : [{ value: 'summer' as const, label: 'Summer' }, { value: 'winter' as const, label: 'Winter' }]}
+      onChange={(next) => {
+        const params = new URLSearchParams(navigatedSearch);
+        if (next === 'summer') params.delete('season');
+        else params.set('season', 'winter');
+        const query = params.toString();
+        navigate(`${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`);
+      }}
+    />
+  );
   // On a phone it sits in the chip row on the map, elsewhere as a third cell under the zoom buttons.
   const threeDButton = (
     <button
@@ -650,6 +667,7 @@ export function Tool({ model, cities, onCity }: ToolProps) {
   const header = (
     <>
       {!narrow && switcher}
+      {seasonSwitch}
       <span className="panel__links">
         {shareButton}
         {reportButton}
@@ -735,6 +753,7 @@ export function Tool({ model, cities, onCity }: ToolProps) {
           {narrow && (
             <MapBar label={t.mapToolbar} moreLabel={t.mapToolbarMore}>
               {switcher}
+              {seasonSwitch}
               <LayerMenu menu={menu} layer={shownLayer} status={layerStatus} onChange={chooseLayer} compact top={chosenTop} onTop={chooseTop} />
               {swipeButton}
               {viewSwitch}
