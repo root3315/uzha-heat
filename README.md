@@ -338,6 +338,16 @@ Hosting: [docs/deploy.md](docs/deploy.md).
 - **Web:** Node 20+, React 18, TypeScript 5.6, Vite 5, MapLibre GL 6, FlatGeobuf, d3-contour, Vitest (`web/package.json`).
 - **Hosting:** nginx and Cloudflare Tunnel.
 
+## AI use and our contribution
+
+We used an AI coding assistant (Claude) throughout the project. It wrote a large part of the code in the pipeline and
+the web app, the tests, the documentation and the UI text, and helped with the design of the site and the pitch deck.
+
+The team set the direction and checked the results: which data to use (Landsat 8/9 surface temperature, Sentinel-2,
+ESA WorldCover, OpenStreetMap, WorldPop), the 200 m grid, a model per city (XGBoost with SHAP contributions in °C),
+scoring on held-out 2 km blocks, the comparison with NASA MODIS, and ranking planting by cooling × residents. We ran
+the pipeline and the checks ourselves; every number in this README comes from the commands above and can be reproduced.
+
 ## Team
 
 | Member | Role |
