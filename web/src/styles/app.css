@@ -825,7 +825,20 @@ select {
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
+/* A row: the radio that makes it the main layer, and a button that lays it over the main one. */
 .map-layers__item {
+  display: grid;
+  grid-template-columns: 1fr 30px;
+  align-items: center;
+  gap: 6px;
+  margin: 0 -6px;
+  padding: 0 6px;
+  border-radius: 8px;
+}
+.map-layers__item.is-top {
+  background: var(--paper-2);
+}
+.map-layers__pick {
   display: grid;
   grid-template-columns: auto 1fr auto;
   align-items: center;
@@ -847,7 +860,55 @@ select {
 }
 .map-layers__item.is-blocked {
   color: var(--ink-2);
+}
+.map-layers__item.is-blocked .map-layers__pick {
   cursor: default;
+}
+.map-layers__stack {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+}
+.map-layers__top-toggle {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+  transition: background var(--fast) var(--ease-out), color var(--fast) var(--ease-out);
+}
+.map-layers__top-toggle:hover {
+  background: var(--paper-2);
+  color: var(--ink);
+}
+.map-layers__top-toggle[aria-pressed='true'] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--card);
+}
+.map-layers__top-toggle:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+.map-layers__hint {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  color: var(--ink-2);
+  font: 400 0.66rem/1.5 var(--font-mono);
+}
+.map-layers__plus {
+  color: var(--ink-2);
+  font-weight: 400;
 }
 .map-layers__item.is-blocked .status {
   border-color: var(--line);
@@ -3653,21 +3714,6 @@ details[open]::details-content {
 .layer-key__pixels {
   max-width: 280px;
   margin-top: 0;
-}
-.map-layers__top {
-  gap: 6px;
-  padding-top: 10px;
-  border-top: 1px solid var(--line);
-}
-.map-layers__top select {
-  min-height: 40px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 10px;
-  background: var(--paper-2);
-  color: var(--ink);
-  font: 400 16px/1 var(--font-body);
-  cursor: pointer;
 }
 /* On a phone two keys stacked would cover the map: there each keeps its steps, opacity and buttons, and the notes go. */
 @media (max-width: 860px) {

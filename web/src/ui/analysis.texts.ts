@@ -45,6 +45,7 @@ export const ANALYSIS_TEXTS = texts(
     /** The second layer. */
     onTop: 'On top',
     onTopLabel: 'Add a second layer on top',
+    topHint: 'beside a layer lays it over the main one; press again to take it off.',
     nothingOnTop: 'Nothing on top',
     addOnTop: 'Add on top',
     swap: 'Swap',
@@ -88,6 +89,7 @@ export const ANALYSIS_TEXTS = texts(
     isothermsNote: `Изотермы — сглаженное прочтение клеток 200${NBSP}м; сглаживание не добавляет деталей. «Пиксели» показывают данные как они хранятся.`,
     onTop: 'Сверху',
     onTopLabel: 'Добавить второй слой сверху',
+    topHint: 'у слоя кладёт его поверх основного; нажмите ещё раз, чтобы убрать.',
     nothingOnTop: 'Ничего сверху',
     addOnTop: 'Добавить сверху',
     swap: 'Поменять',

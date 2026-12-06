@@ -33,12 +33,6 @@ function setValue(input: HTMLInputElement, value: string): void {
 
 const lonLat = (pair: string) => pair.split(',').map(Number) as LonLat;
 
-/** Chooses an option of a select the way a reader does, so React hears it. */
-function setSelect(select: HTMLSelectElement, value: string): void {
-  Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set?.call(select, value);
-  select.dispatchEvent(new Event('change', { bubbles: true }));
-}
-
 /** The pill of a two-way switch that is not pressed: the other choice. */
 const otherChoice = (switchSelector: string) => shown(`${switchSelector} .segmented button:not([aria-pressed="true"])`);
 
@@ -237,9 +231,9 @@ async function menu(alive: Alive) {
     const items = [...document.querySelectorAll('.map-layers__item')].slice(0, 3);
     for (const item of items) if (!(await demoCursor.moveTo(item, { hover: true, ms: 600 }))) return;
     // The night surface on top of the sunlight absorbed, then the two swapped.
-    const top = document.querySelector<HTMLSelectElement>('.map-layers__top select');
-    if (top && [...top.options].some((option) => option.value === 'night')) {
-      if (!(await demoCursor.click(top, { action: () => setSelect(top, 'night') })) || !(await wait(1000, alive))) return;
+    const top = document.querySelector<HTMLButtonElement>('.map-layers__top-toggle[data-layer="night"]');
+    if (top && top.getAttribute('aria-pressed') !== 'true') {
+      if (!(await demoCursor.click(top)) || !(await wait(1000, alive))) return;
     }
   } else if (!(await wait(4500, alive))) return;
   if (button.isConnected && button.getAttribute('aria-expanded') === 'true') await demoCursor.click(button);

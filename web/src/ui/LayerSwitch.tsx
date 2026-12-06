@@ -42,31 +42,63 @@ function LayerStatus({ status }: { status: string | null }) {
   );
 }
 
-/** "On top": any other layer that can be drawn, or nothing. A plain select, the same on a phone and on a wide screen. */
-function TopSelect({ menu, layer, top, onTop, className }: { menu: readonly MenuGroup[]; layer: MapLayer; top: MapLayer | null; onTop(layer: MapLayer | null): void; className: string }) {
+/** Layers that can go over `layer`: any other that can be drawn, but not a single Landsat pass. */
+function topChoices(menu: readonly MenuGroup[], layer: MapLayer): Set<MapLayer> {
+  const drawable = new Set(drawableLayers(menu));
+  return new Set([...drawable].filter((key) => key !== layer && key !== 'pass'));
+}
+
+/** On a phone, "On top" is a second select in the chip row: any other layer that can be drawn, or nothing. */
+function TopSelect({ menu, layer, top, onTop }: { menu: readonly MenuGroup[]; layer: MapLayer; top: MapLayer | null; onTop(layer: MapLayer | null): void }) {
   const locale = useLocale();
   const t = LAYER_TEXTS[locale];
   const ta = ANALYSIS_TEXTS[locale];
-  const drawable = new Set(drawableLayers(menu));
+  const choices = topChoices(menu, layer);
   return (
-    <label className={className}>
-      <span className={className === 'city-switcher' ? 'visually-hidden' : 'map-layers__heading'}>{ta.onTopLabel}</span>
+    <label className="city-switcher">
+      <span className="visually-hidden">{ta.onTopLabel}</span>
       <select value={top ?? ''} onChange={(event) => onTop((event.target.value || null) as MapLayer | null)}>
-        <option value="">{className === 'city-switcher' ? `${ta.onTop}: ${ta.nothingOnTop.toLowerCase()}` : ta.nothingOnTop}</option>
+        <option value="">{`${ta.onTop}: ${ta.nothingOnTop.toLowerCase()}`}</option>
         {menu.map((group) => (
           <optgroup key={group.group} label={t.groups[group.group]}>
             {group.items
-              .filter((item) => item.layer !== layer && item.layer !== 'pass' && drawable.has(item.layer))
+              .filter((item) => choices.has(item.layer))
               .map((item) => (
                 <option key={item.layer} value={item.layer}>
-                  {className === 'city-switcher' ? `${ta.onTop}: ${t.short[item.layer]}` : t.short[item.layer]}
+                  {`${ta.onTop}: ${t.short[item.layer]}`}
                 </option>
               ))}
           </optgroup>
         ))}
       </select>
-      {className === 'city-switcher' && <Chevron className="city-switcher__chevron" />}
+      <Chevron className="city-switcher__chevron" />
     </label>
+  );
+}
+
+const StackIcon = () => (
+  <svg className="map-layers__stack" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+    <path d="M8 2.5l6 3-6 3-6-3z" />
+    <path d="M2 9.5l6 3 6-3" />
+  </svg>
+);
+
+/** In the layers list, beside a layer: put it over the main one, or take it off again. */
+function TopToggle({ layer, on, onTop }: { layer: MapLayer; on: boolean; onTop(layer: MapLayer | null): void }) {
+  const locale = useLocale();
+  const label = `${ANALYSIS_TEXTS[locale].onTop}: ${LAYER_TEXTS[locale].short[layer]}`;
+  return (
+    <button
+      type="button"
+      className="map-layers__top-toggle"
+      data-layer={layer}
+      aria-pressed={on}
+      aria-label={label}
+      title={label}
+      onClick={() => onTop(on ? null : layer)}
+    >
+      <StackIcon />
+    </button>
   );
 }
 
@@ -93,7 +125,7 @@ export function LayerMenu({ menu, layer, onChange, compact, beside, top = null, 
         <Chevron className="city-switcher__chevron" />
       </label>
       {status && <LayerStatus status={status} />}
-      {onTop && <TopSelect menu={menu} layer={layer} top={top} onTop={onTop} className="city-switcher" />}
+      {onTop && <TopSelect menu={menu} layer={layer} top={top} onTop={onTop} />}
       </>
     );
   }
@@ -101,7 +133,10 @@ export function LayerMenu({ menu, layer, onChange, compact, beside, top = null, 
 }
 
 function LayerPopover({ menu, layer, onChange, beside, top = null, onTop, status = null }: Omit<LayerMenuProps, 'compact'>) {
-  const t = LAYER_TEXTS[useLocale()];
+  const locale = useLocale();
+  const t = LAYER_TEXTS[locale];
+  const ta = ANALYSIS_TEXTS[locale];
+  const choices = onTop ? topChoices(menu, layer) : new Set<MapLayer>();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -140,6 +175,7 @@ function LayerPopover({ menu, layer, onChange, beside, top = null, onTop, status
         >
           <span className="map-layers__label">{t.menuButton}</span>
           {t.short[layer]}
+          {top && <span className="map-layers__plus">+ {t.short[top]}</span>}
           {status && <LayerStatus status={status} />}
           <Chevron className="map-layers__chevron" />
         </button>
@@ -153,27 +189,35 @@ function LayerPopover({ menu, layer, onChange, beside, top = null, onTop, status
               <fieldset key={group.group} className="map-layers__group">
                 <legend className="map-layers__heading">{t.groups[group.group]}</legend>
                 {group.items.map((item) => (
-                  <label key={item.layer} className={`map-layers__item${item.blocked ? ' is-blocked' : ''}`}>
-                    <input
-                      type="radio"
-                      name={name}
-                      value={item.layer}
-                      checked={layer === item.layer}
-                      disabled={item.blocked !== null}
-                      onChange={() => {
-                        onChange(item.layer);
-                        setOpen(false);
-                      }}
-                    />
-                    <span className="map-layers__name">{t.short[item.layer]}</span>
-                    <StatusChip layer={item.layer} />
-                  </label>
+                  <div key={item.layer} className={`map-layers__item${item.blocked ? ' is-blocked' : ''}${top === item.layer ? ' is-top' : ''}`}>
+                    <label className="map-layers__pick">
+                      <input
+                        type="radio"
+                        name={name}
+                        value={item.layer}
+                        checked={layer === item.layer}
+                        disabled={item.blocked !== null}
+                        onChange={() => {
+                          onChange(item.layer);
+                          setOpen(false);
+                        }}
+                      />
+                      <span className="map-layers__name">{t.short[item.layer]}</span>
+                      <StatusChip layer={item.layer} />
+                    </label>
+                    {onTop && choices.has(item.layer) && <TopToggle layer={item.layer} on={top === item.layer} onTop={onTop} />}
+                  </div>
                 ))}
                 {blocked && <p className="map-layers__reason">{t.noPhysics}</p>}
               </fieldset>
             );
           })}
-          {onTop && <TopSelect menu={menu} layer={layer} top={top} onTop={onTop} className="map-layers__group map-layers__top" />}
+          {onTop && (
+            <p className="map-layers__hint">
+              <StackIcon />
+              {ta.topHint}
+            </p>
+          )}
         </div>
       )}
     </div>
